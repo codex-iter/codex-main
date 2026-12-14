@@ -9,7 +9,7 @@ export function safeExternalUrl(url?: string | null, allowRelative = false): str
   if (!url || typeof url !== "string") return null
   const trimmed = url.trim()
   if (!trimmed) return null
-  if (allowRelative && trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+  if (allowRelative && trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")) {
     return trimmed
   }
   try {

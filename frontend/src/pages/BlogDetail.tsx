@@ -65,12 +65,17 @@ export default function BlogDetail() {
     );
   }
 
+  const coverImageUrl = post.image?.asset?._ref ? urlFor(post.image).url() : undefined;
+  const authorImageUrl = post.author?.image?.asset?._ref
+    ? urlFor(post.author.image).url()
+    : "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix";
+
   return (
     <div className="bg-background-light min-h-screen font-display text-slate-900 pb-20">
       <SEO 
         title={`${post.title} | CODEX ITER`}
         description={post.desc}
-        image={post.image ? urlFor(post.image).url() : undefined}
+        image={coverImageUrl}
         canonical={`https://codex-iter.in/blogs/${slug}`}
         type="article"
       />
@@ -92,7 +97,7 @@ export default function BlogDetail() {
           <div className="flex items-center gap-4 mb-12 py-6 border-y-2 border-slate-900/10">
             <div className="w-12 h-12 border-2 border-slate-900 rounded-full overflow-hidden">
               <img 
-                src={post.author?.image ? urlFor(post.author.image).url() : "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix"} 
+                src={authorImageUrl} 
                 alt={post.author?.name}
                 className="w-full h-full object-cover"
               />
@@ -104,11 +109,11 @@ export default function BlogDetail() {
           </div>
         </ScrollReveal>
 
-        {post.image?.asset && (
+        {coverImageUrl && (
           <ScrollReveal delay={0.1}>
             <div className="aspect-video w-full bg-slate-200 border-4 border-slate-900 overflow-hidden mb-16 brutalist-shadow">
               <img 
-                src={urlFor(post.image).url()} 
+                src={coverImageUrl} 
                 alt={post.title}
                 className="w-full h-full object-cover"
               />

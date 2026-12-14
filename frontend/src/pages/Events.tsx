@@ -114,7 +114,7 @@ function EventCard({ item, i }: { item: any, i: number }) {
                 className="flex-1 bg-primary text-white py-4 px-6 font-black uppercase tracking-widest transition-colors cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (item.link) window.open(item.link, '_blank');
+                  if (item.link) window.open(item.link, '_blank', 'noopener,noreferrer');
                 }}
               >
                 Register Now

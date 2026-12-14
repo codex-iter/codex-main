@@ -108,13 +108,19 @@ function TeamCard({ member }: { member: any }) {
           <p className="font-bold text-white/80 text-sm uppercase tracking-widest mb-6">{member.role}</p>
           {/* <p className="text-white/60 text-sm mb-6">Engineering excellence since Day 1.</p> */}
           <div className="flex gap-4">
-            {member.socials?.map((social: any, i: number) => (
-              <a key={i} href={social.url} target="_blank" rel="noopener noreferrer" className="border-2 border-white p-2 hover:bg-white hover:text-primary transition-colors" onClick={(e) => e.stopPropagation()}>
-                <span className="material-symbols-outlined text-sm">
-                  {getIcon(social.platform)}
+            {member.socials?.map((social: any, i: number) =>
+              social?.url ? (
+                <a key={i} href={social.url} target="_blank" rel="noopener noreferrer" className="border-2 border-white p-2 hover:bg-white hover:text-primary transition-colors" onClick={(e) => e.stopPropagation()}>
+                  <span className="material-symbols-outlined text-sm">
+                    {getIcon(social.platform)}
+                  </span>
+                </a>
+              ) : (
+                <span key={i} className="border-2 border-white/60 p-2 text-white/80 material-symbols-outlined text-sm">
+                  {getIcon(social?.platform)}
                 </span>
-              </a>
-            ))}
+              )
+            )}
           </div>
         </div>
       </motion.div>
