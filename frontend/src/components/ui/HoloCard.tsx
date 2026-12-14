@@ -61,10 +61,19 @@ export default function HoloCard({
       ? dicebearUrl
       : undefined;
 
+  const isDicebearUrl = (u?: string) => Boolean(u && u.includes("api.dicebear.com/"));
+
   const advanceImgStage = useCallback(() => {
     setImgStage((prev) => {
-      if (prev === 'primary') return fallbackImage && fallbackImage !== image ? 'fallback' : 'dicebear';
-      if (prev === 'fallback') return fallbackImage !== dicebearUrl ? 'dicebear' : 'failed';
+      if (prev === 'primary') {
+        if (fallbackImage && fallbackImage !== image) return 'fallback';
+        return !isDicebearUrl(image) && image !== dicebearUrl ? 'dicebear' : 'failed';
+      }
+      if (prev === 'fallback') {
+        return !isDicebearUrl(image) && !isDicebearUrl(fallbackImage) && fallbackImage !== dicebearUrl
+          ? 'dicebear'
+          : 'failed';
+      }
       return 'failed';
     });
   }, [fallbackImage, image, dicebearUrl]);
@@ -95,14 +104,13 @@ export default function HoloCard({
       }
     };
     img.onerror = () => {
-      if (!active) return;
-      advanceImgStage();
+      // Stage transitions are driven by the visible <img> element to prevent double-advancing.
     };
     img.src = imgSrc;
     return () => {
       active = false;
     };
-  }, [imgSrc, aspectRatio, advanceImgStage]);
+  }, [imgSrc, aspectRatio]);
 
   // 3D Perspective tilt & hover physics
   useEffect(() => {

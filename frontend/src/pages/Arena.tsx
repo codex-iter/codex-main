@@ -36,6 +36,7 @@ interface LeagueMonth {
 export default function Arena() {
   const [data, setData] = useState<MonthlyLeaderboardEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<ArenaCategory>("DSA");
   const [isRankModalOpen, setIsRankModalOpen] = useState(false);
   const [isWinnersModalOpen, setIsWinnersModalOpen] = useState(false);
@@ -43,8 +44,9 @@ export default function Arena() {
     () => `${new Date().getUTCFullYear()}-${new Date().getUTCMonth()}`
   );
   const [historicalWinners, setHistoricalWinners] = useState<Record<string, MonthlyLeaderboardEntry[]>>({});
+  const [historicalError, setHistoricalError] = useState<string | null>(null);
   const [isLoadingHistorical, setIsLoadingHistorical] = useState(false);
-  const activeWinnersKeyRef = useRef(selectedWinnersKey);
+  const winnersRequestIdRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTier, setSelectedTier] = useState<TierFilter>("ALL");
   const [dsaPage, setDsaPage] = useState(1);
@@ -56,10 +58,12 @@ export default function Arena() {
   useEffect(() => {
     async function fetchData() {
       try {
+        setError(null);
         const res = await getMonthlyLeaderboard();
         setData(res || []);
       } catch (e) {
         console.error("[Arena] Error fetching monthly leaderboard:", e);
+        setError(e instanceof Error ? e.message : "Failed to load Arena rankings.");
         setData([]);
       } finally {
         setIsLoading(false);
@@ -162,17 +166,23 @@ export default function Arena() {
   }, []);
 
   const handleSelectWinnersMonth = async (m: LeagueMonth) => {
-    activeWinnersKeyRef.current = m.key;
+    const reqId = ++winnersRequestIdRef.current;
     setSelectedWinnersKey(m.key);
+    setHistoricalError(null);
     if (!m.isCurrent && !historicalWinners[m.key]) {
       setIsLoadingHistorical(true);
       try {
         const histData = await getMonthlyLeaderboard(m.year, m.month);
-        setHistoricalWinners((prev) => ({ ...prev, [m.key]: histData || [] }));
+        if (reqId === winnersRequestIdRef.current) {
+          setHistoricalWinners((prev) => ({ ...prev, [m.key]: histData || [] }));
+        }
       } catch (err) {
         console.error("[Arena] Error fetching historical winners:", err);
+        if (reqId === winnersRequestIdRef.current) {
+          setHistoricalError(err instanceof Error ? err.message : "Failed to load season archive.");
+        }
       } finally {
-        if (activeWinnersKeyRef.current === m.key) {
+        if (reqId === winnersRequestIdRef.current) {
           setIsLoadingHistorical(false);
         }
       }
@@ -455,7 +465,9 @@ export default function Arena() {
                     <div className="min-w-0">
                       <div className="text-[11px] font-mono font-black text-blue-400 uppercase tracking-wide">🛠️ #1 DEV LEADER</div>
                       <div className="text-lg sm:text-xl font-black truncate uppercase text-white">{topDevLeader.full_name}</div>
-                      <div className="text-[10px] font-mono text-slate-300">{topDevLeader.monthly_commits || 0} COMMITS</div>
+                      <div className="text-[10px] font-mono text-slate-300">
+                        {topDevLeader.monthly_commits || 0} COMMITS • {topDevLeader.monthly_prs || 0} PRS
+                      </div>
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0 pl-3 border-l border-blue-800/80">
@@ -594,6 +606,13 @@ export default function Arena() {
           <div className="text-center text-slate-900 font-black text-2xl sm:text-4xl animate-pulse uppercase tracking-widest my-20 border-4 border-slate-900 p-12 bg-white brutalist-shadow">
             ⚔️ CALIBRATING DIVISION RADAR SENSORS...
           </div>
+        ) : error ? (
+          <div className="text-center border-4 border-red-600 p-10 bg-white brutalist-shadow my-12 space-y-2">
+            <div className="text-xl sm:text-2xl font-black uppercase text-red-600">
+              Failed to Load Arena
+            </div>
+            <p className="font-mono text-xs sm:text-sm text-slate-600">{error}</p>
+          </div>
         ) : (
           <AnimatePresence mode="wait">
             {/* ══════════════════════════════════════════════════════════════════════════════════ */}
@@ -625,7 +644,7 @@ export default function Arena() {
                         const m = dsaSorted[1];
                         if (!m) return null;
                         const streak = getStreakBadge(m.current_streak || 0);
-                        const gapToFirst = Math.ceil((dsaSorted[0]?.monthly_dsa_score || 0) - (m.monthly_dsa_score || 0));
+                        const gapToFirst = Math.ceil((dsaSorted[0]?.monthly_dsa_score || 0) - (m.monthly_dsa_score || 0) + 1);
                         const avatars = getCompetitorAvatars(m);
                         return (
                           <div className="order-1 flex flex-col items-center justify-end w-full">
@@ -772,7 +791,7 @@ export default function Arena() {
                         const m = dsaSorted[2];
                         if (!m) return null;
                         const streak = getStreakBadge(m.current_streak || 0);
-                        const gapToSecond = Math.ceil((dsaSorted[1]?.monthly_dsa_score || 0) - (m.monthly_dsa_score || 0));
+                        const gapToSecond = Math.ceil((dsaSorted[1]?.monthly_dsa_score || 0) - (m.monthly_dsa_score || 0) + 1);
                         const avatars = getCompetitorAvatars(m);
                         return (
                           <div className="order-3 flex flex-col items-center justify-end w-full">
@@ -1080,7 +1099,7 @@ export default function Arena() {
                         const m = devSorted[1];
                         if (!m) return null;
                         const streak = getStreakBadge(m.current_streak || 0);
-                        const gapToFirst = Math.ceil((devSorted[0]?.monthly_dev_score || 0) - (m.monthly_dev_score || 0));
+                        const gapToFirst = Math.ceil((devSorted[0]?.monthly_dev_score || 0) - (m.monthly_dev_score || 0) + 1);
                         const avatars = getCompetitorAvatars(m);
                         return (
                           <div className="order-1 flex flex-col items-center justify-end w-full">
@@ -1227,7 +1246,7 @@ export default function Arena() {
                         const m = devSorted[2];
                         if (!m) return null;
                         const streak = getStreakBadge(m.current_streak || 0);
-                        const gapToSecond = Math.ceil((devSorted[1]?.monthly_dev_score || 0) - (m.monthly_dev_score || 0));
+                        const gapToSecond = Math.ceil((devSorted[1]?.monthly_dev_score || 0) - (m.monthly_dev_score || 0) + 1);
                         const avatars = getCompetitorAvatars(m);
                         return (
                           <div className="order-3 flex flex-col items-center justify-end w-full">
@@ -1701,7 +1720,7 @@ export default function Arena() {
         {isRankModalOpen && (
           <div
             onClick={() => setIsRankModalOpen(false)}
-            className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-4 pt-3 sm:pt-6 bg-slate-900/85 backdrop-blur-sm overflow-hidden select-none touch-none"
+            className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-4 pt-3 sm:pt-6 bg-slate-900/85 backdrop-blur-sm overflow-y-auto"
           >
             <motion.div
               onClick={(e) => e.stopPropagation()}
@@ -1709,7 +1728,7 @@ export default function Arena() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: -20 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
-              className="bg-white border-4 border-slate-900 brutalist-shadow max-w-3xl w-full p-3.5 sm:p-5 relative font-display text-slate-900 overflow-hidden flex flex-col gap-2.5 sm:gap-3"
+              className="bg-white border-4 border-slate-900 brutalist-shadow max-w-3xl w-full p-3.5 sm:p-5 relative font-display text-slate-900 max-h-[90vh] overflow-y-auto flex flex-col gap-2.5 sm:gap-3"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b-2 sm:border-b-4 border-slate-900 pb-2 sm:pb-2.5">
@@ -1760,7 +1779,7 @@ export default function Arena() {
                     </span>
                   </div>
                   <p className="font-mono text-[10px] sm:text-[11px] text-slate-700 leading-snug">
-                    Aggregated monthly GitHub activity count: total verified commits + merged pull requests.
+                    Aggregated monthly GitHub activity count: total verified commits + pull requests opened.
                   </p>
                 </div>
               </div>
@@ -1839,7 +1858,7 @@ export default function Arena() {
         {isWinnersModalOpen && (
           <div
             onClick={() => setIsWinnersModalOpen(false)}
-            className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-4 pt-3 sm:pt-6 bg-slate-900/85 backdrop-blur-sm overflow-hidden select-none touch-none"
+            className="fixed inset-0 z-50 flex items-start justify-center p-2.5 sm:p-4 pt-3 sm:pt-6 bg-slate-900/85 backdrop-blur-sm overflow-y-auto"
           >
             <motion.div
               onClick={(e) => e.stopPropagation()}
@@ -1847,7 +1866,7 @@ export default function Arena() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: -20 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
-              className="bg-white border-4 border-slate-900 brutalist-shadow max-w-4xl w-full p-3.5 sm:p-5 relative font-display text-slate-900 overflow-hidden flex flex-col gap-2.5 sm:gap-3"
+              className="bg-white border-4 border-slate-900 brutalist-shadow max-w-4xl w-full p-3.5 sm:p-5 relative font-display text-slate-900 max-h-[90vh] overflow-y-auto flex flex-col gap-2.5 sm:gap-3"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b-2 sm:border-b-4 border-slate-900 pb-2 sm:pb-2.5">
@@ -1897,6 +1916,15 @@ export default function Arena() {
                 <div className="py-12 text-center font-mono font-bold text-xs sm:text-sm text-slate-600 flex items-center justify-center gap-2">
                   <span className="inline-block animate-spin text-lg">⚙️</span>
                   <span>FETCHING {selectedMonthObj?.label} ARCHIVE...</span>
+                </div>
+              ) : historicalError && !selectedMonthObj?.isCurrent ? (
+                <div className="bg-red-50 border-2 border-red-600 p-4 sm:p-6 text-center flex flex-col items-center justify-center gap-2">
+                  <div className="font-mono text-xs sm:text-sm font-black uppercase text-red-700">
+                    Failed to Load {selectedMonthObj?.label} Archive
+                  </div>
+                  <p className="font-mono text-[10px] sm:text-xs text-red-600 max-w-md">
+                    {historicalError}
+                  </p>
                 </div>
               ) : activeDsaWinners.length === 0 && activeDevWinners.length === 0 ? (
                 <div className="bg-slate-100 border-2 border-slate-900 p-4 sm:p-6 text-center flex flex-col items-center justify-center gap-2">

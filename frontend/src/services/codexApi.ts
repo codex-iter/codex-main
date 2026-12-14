@@ -76,12 +76,13 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
     codechef_rating,
     hackerrank_badges,
     contests_attended,
-    members (
+    members!inner (
       id,
       full_name,
       roll_number,
       avatar_url,
-      github_handle
+      github_handle,
+      is_active
     )
   `;
 
@@ -90,6 +91,7 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
     .from("activity_snapshots")
     .select(selectFields)
     .eq("snapshot_date", today)
+    .eq("members.is_active", true)
     .order("total_score", { ascending: false });
 
   if (todayError) {
@@ -122,6 +124,7 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
     .from("activity_snapshots")
     .select(selectFields)
     .eq("snapshot_date", latestSnap.snapshot_date)
+    .eq("members.is_active", true)
     .order("total_score", { ascending: false });
 
   if (fallbackError) {
@@ -162,9 +165,14 @@ function countToLevel(count: number, max: number): 0 | 1 | 2 | 3 | 4 {
  * View shape: { date: string, count: number }
  */
 export async function getClubActivityMap(): Promise<ActivityDay[]> {
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() - 365);
+  const cutoffIso = cutoff.toISOString().slice(0, 10);
+
   const { data, error } = await supabase
     .from("club_daily_activity")
     .select("date, count")
+    .gte("date", cutoffIso)
     .order("date", { ascending: true });
 
   if (error) {
@@ -185,9 +193,14 @@ export async function getClubActivityMap(): Promise<ActivityDay[]> {
 // ── Club GitHub Heatmap ───────────────────────────────────────────────────
 
 export async function getClubGithubHeatmap(): Promise<ActivityDay[]> {
+  const cutoff = new Date();
+  cutoff.setUTCDate(cutoff.getUTCDate() - 365);
+  const cutoffIso = cutoff.toISOString().slice(0, 10);
+
   const { data, error } = await supabase
     .from("club_github_history")
     .select("date, commits")
+    .gte("date", cutoffIso)
     .order("date", { ascending: true });
 
   if (error) {
@@ -559,6 +572,7 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
       let monthly_gfg = 0;
       let monthly_prs = 0;
       if (!isSingleSnap) {
+        let maxPrSeen = baseline.github_prs || 0;
         for (let i = 1; i < memberSnaps.length; i++) {
           const prev = memberSnaps[i - 1];
           const curr = memberSnaps[i];
@@ -567,13 +581,16 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
           const cfDelta = processPlatform(prev.codeforces_solved, curr.codeforces_solved);
           const ccDelta = processPlatform(prev.codechef_solved, curr.codechef_solved);
           const gfgDelta = processPlatform(prev.gfg_solved, curr.gfg_solved);
-          const prDelta = processPlatform(prev.github_prs, curr.github_prs);
+          const currPrs = curr.github_prs || 0;
+          if (currPrs > maxPrSeen) {
+            monthly_prs += processPlatform(maxPrSeen, currPrs);
+            maxPrSeen = currPrs;
+          }
 
           monthly_leetcode += lcDelta;
           monthly_codeforces += cfDelta;
           monthly_codechef += ccDelta;
           monthly_gfg += gfgDelta;
-          monthly_prs += prDelta;
           monthly_problems_solved += (lcDelta + cfDelta + ccDelta + gfgDelta);
         }
       }

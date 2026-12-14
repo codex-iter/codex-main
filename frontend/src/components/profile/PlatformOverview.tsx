@@ -182,8 +182,41 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+          {(() => {
+            const clean = (h?: string | null) => {
+              if (!h) return "";
+              let s = h.trim();
+              if (/^https?:\/\//i.test(s)) {
+                try {
+                  const parts = new URL(s).pathname.split("/").filter(Boolean);
+                  if (parts.length > 0) {
+                    s = ["u", "user", "users", "profile"].includes(parts[0]) && parts.length > 1 ? parts[1] : parts[0];
+                  }
+                } catch {
+                  // keep raw trimmed value
+                }
+              }
+              return encodeURIComponent(s.replace(/^[@/]+|[/]+$/g, "").trim());
+            };
+            const safeHttp = (u?: string | null) => {
+              if (!u) return null;
+              try {
+                const p = new URL(u.trim());
+                return p.protocol === "http:" || p.protocol === "https:" ? p.href : null;
+              } catch {
+                return null;
+              }
+            };
+            const lc = clean(profile.leetcode_handle);
+            const gfg = clean(profile.gfg_handle);
+            const cf = clean(profile.codeforces_handle);
+            const cc = clean(profile.codechef_handle);
+            const gh = clean(profile.github_handle);
+            const hr = clean(profile.hackerrank_handle);
+            return (
+              <>
           {(Boolean(profile.leetcode_handle) || (stats.leetcode_total || 0) > 0) && (
-            <PlatformCard platform="LeetCode" href={profile.leetcode_handle ? `https://leetcode.com/u/${profile.leetcode_handle}/` : null}>
+            <PlatformCard platform="LeetCode" href={lc ? `https://leetcode.com/u/${lc}/` : null}>
               <StatRow label="Total Solved" value={stats.leetcode_total || 0} />
               <StatRow label="Contest Rating" value={Math.round(stats.leetcode_rating) || 0} />
               <StatRow label="Max Rating" value={Math.round(stats.leetcode_max_rating) || 0} />
@@ -191,14 +224,14 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           )}
 
           {(Boolean(profile.gfg_handle) || (stats.gfg_solved || 0) > 0 || (stats.gfg_score || 0) > 0) && (
-            <PlatformCard platform="GeeksForGeeks" href={profile.gfg_handle ? `https://auth.geeksforgeeks.org/user/${profile.gfg_handle}` : null}>
+            <PlatformCard platform="GeeksForGeeks" href={gfg ? `https://auth.geeksforgeeks.org/user/${gfg}` : null}>
               <StatRow label="Solved" value={stats.gfg_solved || 0} />
               <StatRow label="Coding Score" value={stats.gfg_score || 0} />
             </PlatformCard>
           )}
 
           {(Boolean(profile.codeforces_handle) || (stats.codeforces_solved || 0) > 0 || (stats.codeforces_rating || 0) > 0) && (
-            <PlatformCard platform="Codeforces" href={profile.codeforces_handle ? `https://codeforces.com/profile/${profile.codeforces_handle}` : null}>
+            <PlatformCard platform="Codeforces" href={cf ? `https://codeforces.com/profile/${cf}` : null}>
               <StatRow label="Rank" value={stats.codeforces_rating > 0 ? "Rated" : "Unrated"} />
               <StatRow label="Rating" value={stats.codeforces_rating || 0} />
               <StatRow label="Max Rating" value={stats.codeforces_max_rating || 0} />
@@ -207,7 +240,7 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           )}
 
           {(Boolean(profile.codechef_handle) || (stats.codechef_solved || 0) > 0 || (stats.codechef_rating || 0) > 0) && (
-            <PlatformCard platform="CodeChef" href={profile.codechef_handle ? `https://www.codechef.com/users/${profile.codechef_handle}` : null}>
+            <PlatformCard platform="CodeChef" href={cc ? `https://www.codechef.com/users/${cc}` : null}>
               <StatRow label="Rating" value={stats.codechef_rating || 0} />
               <StatRow label="Max Rating" value={stats.codechef_max_rating || 0} />
               <StatRow label="Solved" value={stats.codechef_solved || 0} />
@@ -215,7 +248,7 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           )}
 
           {(Boolean(profile.github_handle) || (stats.valid_github_commits || 0) > 0) && (
-            <PlatformCard platform="GitHub" href={profile.github_handle ? (profile.github_url && /^https?:\/\//i.test(profile.github_url.trim()) ? profile.github_url.trim() : `https://github.com/${profile.github_handle}`) : null}>
+            <PlatformCard platform="GitHub" href={gh ? (safeHttp(profile.github_url) || `https://github.com/${gh}`) : null}>
               <StatRow label="Contributions" value={stats.valid_github_commits || 0} />
               <StatRow label="PRs Opened" value={stats.github_prs || 0} />
               <StatRow label="Issues" value={stats.github_issues || 0} />
@@ -223,12 +256,13 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           )}
 
           {(Boolean(profile.hackerrank_handle) || (stats.hackerrank_badges || 0) > 0) && (
-            <PlatformCard platform="HackerRank" href={profile.hackerrank_handle ? `https://www.hackerrank.com/profile/${profile.hackerrank_handle}` : null}>
+            <PlatformCard platform="HackerRank" href={hr ? `https://www.hackerrank.com/profile/${hr}` : null}>
               <StatRow label="Badges" value={stats.hackerrank_badges || 0} />
             </PlatformCard>
           )}
-
-
+              </>
+            );
+          })()}
         </div>
       </div>
     </StaggerItem>

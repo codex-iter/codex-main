@@ -49,7 +49,11 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
       {/* Rows */}
       <div className="space-y-3 sm:space-y-4">
         {currentMembers.map((member, idx) => {
-          const profileHref = member.handle ? `/profile/${member.handle}` : "#";
+          const profileHref = member.handle
+            ? `/profile/${member.handle}`
+            : member.member_id
+            ? `/profile/${member.member_id}`
+            : "#";
           const displayMetric = isDev ? member.total_contributions : member.total_solved;
           const displayScore = sortMode === 'DSA' ? member.dsa_score : isDev ? member.dev_score : member.total_score;
           

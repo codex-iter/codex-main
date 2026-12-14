@@ -150,7 +150,7 @@ export default function ClubActivityCalendar() {
                 Problem Solving
               </h3>
               <ActivityCalendar
-                data={[...days].reverse()}
+                data={days}
                 theme={CODEX_THEME}
                 colorScheme="light"
                 blockSize={14}
@@ -192,7 +192,7 @@ export default function ClubActivityCalendar() {
                 Club GitHub Commits
               </h3>
               <ActivityCalendar
-                data={[...ghDays].reverse()}
+                data={ghDays}
                 theme={GITHUB_THEME}
                 colorScheme="light"
                 blockSize={14}

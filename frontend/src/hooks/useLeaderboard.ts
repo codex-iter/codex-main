@@ -4,6 +4,7 @@ import type { ClubStatsSummary } from "../services/codexApi";
 
 export interface LeaderboardMember {
   id: string;
+  member_id: string;
   rank: number;
   globalRank: number;
   dsaRank: number;
@@ -73,6 +74,7 @@ export function useLeaderboard() {
 
             return {
               id: entry.id,
+              member_id: entry.members?.id ?? "",
               rank: globalRankMap.get(entry.id) || 1, // Default global rank
               globalRank: globalRankMap.get(entry.id) || 1,
               dsaRank: dsaRankMap.get(entry.id) || 1,
@@ -138,7 +140,7 @@ export function useLeaderboard() {
 
     // 3. Filter by search query while maintaining assigned category rank
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLowerCase();
       return sorted.filter(m => 
         m.full_name.toLowerCase().includes(q) || 
         m.handle.toLowerCase().includes(q)

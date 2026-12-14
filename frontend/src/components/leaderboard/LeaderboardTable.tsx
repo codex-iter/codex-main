@@ -73,7 +73,20 @@ interface LeaderboardTableProps {
 export default function LeaderboardTable({ members, loading, error, isSearchActive, sortMode = 'GLOBAL' }: LeaderboardTableProps) {
   if (loading) return <LeaderboardSkeleton />;
   if (error) return <ErrorState message={error} />;
-  if (members.length === 0) return <EmptyState />;
+  if (members.length === 0) {
+    if (isSearchActive) {
+      return (
+        <div className="border-4 border-slate-900 bg-white p-12 text-center brutalist-shadow">
+          <span className="material-symbols-outlined text-5xl text-slate-300 mb-3 block">search_off</span>
+          <h3 className="text-xl font-black uppercase text-slate-900 mb-1">No Matching Members</h3>
+          <p className="text-slate-500 text-sm font-medium max-w-sm mx-auto">
+            Try a different name or GitHub handle.
+          </p>
+        </div>
+      );
+    }
+    return <EmptyState />;
+  }
 
   // When search is not active, top 3 are rendered in the podium, so the list starts from index 3
   const listMembers = isSearchActive ? members : members.slice(3);
@@ -81,7 +94,13 @@ export default function LeaderboardTable({ members, loading, error, isSearchActi
   return (
     <div className="space-y-4 mt-8 w-full flex flex-col items-center">
       {!isSearchActive && <LeaderboardPodium members={members} sortMode={sortMode} />}
-      {listMembers.length > 0 && <LeaderboardList members={listMembers} sortMode={sortMode} />}
+      {listMembers.length > 0 && (
+        <LeaderboardList
+          key={`${sortMode}-${isSearchActive ? "search" : "all"}`}
+          members={listMembers}
+          sortMode={sortMode}
+        />
+      )}
     </div>
   );
 }
