@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { mockData } from "../data/mockData";
 import { ScrollReveal, StaggerContainer, StaggerItem } from "../components/animations/ScrollReveal";
 import main_logo from "../assets/main_logo.png"
@@ -40,15 +40,21 @@ function useTypingEffect(text: string, startDelay: number, speed: number = 30) {
   useEffect(() => {
     if (prefersReduced) { setDisplayed(text); setDone(true); return; }
     let i = 0;
+    let interval: ReturnType<typeof setInterval> | undefined;
     const timer = setTimeout(() => {
-      const interval = setInterval(() => {
+      interval = setInterval(() => {
         i++;
         setDisplayed(text.slice(0, i));
-        if (i >= text.length) { clearInterval(interval); setDone(true); }
+        if (i >= text.length) {
+          if (interval) clearInterval(interval);
+          setDone(true);
+        }
       }, speed);
-      return () => clearInterval(interval);
     }, startDelay);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (interval) clearInterval(interval);
+    };
   }, [text, startDelay, speed]);
 
   return { displayed, done };
@@ -93,8 +99,9 @@ function FloatingCode({ text, x, y, duration, delay }: { text: string; x: string
 }
 
 export default function Home() {
+  const navigate = useNavigate();
   const { hero, about, domains, updates } = mockData.home;
-  const subheadDelay = 0.3 + hero.title.length * 0.04 + 0.5 + 400;
+  const subheadDelay = (0.3 + hero.title.length * 0.04 + 0.5) * 1000 + 400;
   const { displayed, done } = useTypingEffect(hero.description, subheadDelay);
 
   const CHAR_COUNT = (hero.title + " " + hero.subtitle1 + " " + hero.subtitle2).length;
@@ -178,12 +185,19 @@ export default function Home() {
               className="flex flex-wrap gap-4"
               initial={prefersReduced ? {} : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: ctaDelay / 1000 }}
+              transition={{ duration: 0.5, delay: ctaDelay }}
             >
-              <motion.button className="bg-slate-900 text-white px-8 py-4 text-lg font-black border-2 border-slate-900 font-display tracking-widest cursor-pointer">
+              <motion.button
+                type="button"
+                onClick={() => navigate("/projects")}
+                className="bg-slate-900 text-white px-8 py-4 text-lg font-black border-2 border-slate-900 font-display tracking-widest cursor-pointer"
+              >
                 {hero.exploreBtn}
               </motion.button>
-              <SonarButton className="bg-white text-slate-900 px-8 py-4 text-lg font-black border-2 border-slate-900 font-display tracking-widest cursor-pointer">
+              <SonarButton
+                onClick={() => document.getElementById("domains")?.scrollIntoView({ behavior: "smooth" })}
+                className="bg-white text-slate-900 px-8 py-4 text-lg font-black border-2 border-slate-900 font-display tracking-widest cursor-pointer"
+              >
                 {hero.stackBtn}
               </SonarButton>
             </motion.div>
@@ -264,7 +278,7 @@ export default function Home() {
       </section>
 
       {/* ── DOMAINS ─────────────────────────────────────────────── */}
-      <section className="py-24 bg-background-light border-b-4 border-slate-900">
+      <section id="domains" className="py-24 bg-background-light border-b-4 border-slate-900">
         <div className="max-w-7xl mx-auto px-6">
           <ScrollReveal className="flex items-end justify-between mb-16">
             <h2 className="text-5xl font-black text-slate-900 uppercase leading-none font-display">
@@ -279,11 +293,11 @@ export default function Home() {
             {domains.map((domain, i) => (
               <StaggerItem key={i}>
                 <motion.div
-                  className="bg-white border-4 border-slate-900 p-8 cursor-pointer"
+                  className="group bg-white border-4 border-slate-900 p-8 cursor-pointer"
                   whileHover={{ backgroundColor: "#0707f2", color: "#ffffff" }}
                   transition={{ duration: 0.2 }}
                 >
-                  <span className="material-symbols-outlined text-5xl mb-6 text-primary block" style={{ transition: "color 0.2s" }}>
+                  <span className="material-symbols-outlined text-5xl mb-6 text-primary group-hover:text-white block" style={{ transition: "color 0.2s" }}>
                     {domain.icon}
                   </span>
                   <h3 className="text-2xl font-black mb-4 uppercase font-display">{domain.title}</h3>
@@ -305,10 +319,15 @@ export default function Home() {
           </ScrollReveal>
 
           <StaggerContainer className="grid md:grid-cols-3 gap-10">
-            {dynamicUpdates.map((item, i) => (
+            {dynamicUpdates.map((item, i) => {
+              const isBlog = String(item.type || "").toLowerCase() === "blog";
+              const targetHref = isBlog ? (item.slug ? `/blogs/${item.slug}` : "/blogs") : "/events";
+              const parsedDate = new Date(item.date);
+              const dateLabel = Number.isNaN(parsedDate.getTime()) ? String(item.date || "") : parsedDate.toLocaleDateString();
+              return (
               <StaggerItem key={item._id || i}>
                 <Link
-                  to={item.type === 'blog' ? `/blogs/${item.slug}` : '/events'}
+                  to={targetHref}
                   className="group h-full flex flex-col bg-white border-4 border-slate-900 brutalist-shadow-hover transition-all duration-300"
                 >
                   <div className="h-64 bg-slate-200 overflow-hidden relative border-b-4 border-slate-900 shrink-0">
@@ -317,13 +336,13 @@ export default function Home() {
                       className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500 scale-100 group-hover:scale-105"
                       src={item.image}
                     />
-                    <div className={`absolute top-4 left-4 text-white px-3 py-1 font-bold text-sm tracking-wider uppercase ${item.type === 'blog' ? 'bg-primary' : 'bg-slate-900'}`}>
+                    <div className={`absolute top-4 left-4 text-white px-3 py-1 font-bold text-sm tracking-wider uppercase ${isBlog ? 'bg-primary' : 'bg-slate-900'}`}>
                       {item.type}
                     </div>
                   </div>
                   <div className="p-6 flex flex-col grow">
                     <div className="text-sm font-bold text-primary mb-2 tracking-wide">
-                      {item.type === 'event' ? new Date(item.date).toLocaleDateString() : new Date(item.date).toLocaleDateString()}
+                      {dateLabel}
                     </div>
                     <h4 className="text-2xl font-black mb-4 leading-tight group-hover:text-primary transition-colors font-display line-clamp-3">
                       {item.title}
@@ -339,7 +358,8 @@ export default function Home() {
                   </div>
                 </Link>
               </StaggerItem>
-            ))}
+              );
+            })}
           </StaggerContainer>
         </div>
       </section>

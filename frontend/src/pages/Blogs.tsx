@@ -19,11 +19,14 @@ export default function Blogs() {
   const totalPages = Math.ceil(totalPosts / pageSize);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchPosts = async () => {
       setIsLoading(true);
       try {
         // Fetch total count for pagination
         const count = await client.fetch(`count(*[_type == "post"])`);
+        if (cancelled) return;
         setTotalPosts(count);
 
         // Fetch paginated posts
@@ -34,8 +37,6 @@ export default function Blogs() {
           _id,
           title,
           "slug": slug.current,
-          category,
-          readTime,
           date,
           desc,
           image,
@@ -45,6 +46,7 @@ export default function Blogs() {
           }
         }`);
 
+        if (cancelled) return;
         if (result) {
           const formattedPosts = result.map((post: any) => ({
             ...post,
@@ -57,14 +59,19 @@ export default function Blogs() {
           setDynamicPosts(formattedPosts);
         }
       } catch (error) {
-        console.error("Error fetching blogs:", error);
+        if (!cancelled) console.error("Error fetching blogs:", error);
       } finally {
-        setIsLoading(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!cancelled) {
+          setIsLoading(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
     };
 
     fetchPosts();
+    return () => {
+      cancelled = true;
+    };
   }, [currentPage]);
 
   return (

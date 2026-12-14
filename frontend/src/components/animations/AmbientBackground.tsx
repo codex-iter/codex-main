@@ -85,14 +85,25 @@ export default function AmbientBackground() {
     };
 
     // Lazy initialize after 2s idle or first user interaction
+    let disposed = false;
     let cleanupFn: (() => void) | undefined;
-    const timer = setTimeout(() => { cleanupFn = init() ?? undefined; }, 2000);
-    const onInteract = () => { clearTimeout(timer); cleanupFn = init() ?? undefined; };
+    const start = () => {
+      if (disposed || cleanupFn) return;
+      cleanupFn = init() ?? undefined;
+    };
+    const timer = setTimeout(start, 2000);
+    const onInteract = () => {
+      clearTimeout(timer);
+      start();
+    };
     window.addEventListener("pointerdown", onInteract, { once: true });
     window.addEventListener("keydown", onInteract, { once: true });
 
     return () => {
+      disposed = true;
       clearTimeout(timer);
+      window.removeEventListener("pointerdown", onInteract);
+      window.removeEventListener("keydown", onInteract);
       cancelAnimationFrame(animRef.current);
       cleanupFn?.();
     };

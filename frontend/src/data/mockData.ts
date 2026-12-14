@@ -50,24 +50,27 @@ export const mockData = {
     ],
     updates: [
       {
-        type: "BLOG",
-        date: "OCT 12, 2023",
+        _id: "mock-update-1",
+        type: "blog",
+        date: "2023-10-12",
         title: "THE QUANTUM LEAP: WHY CODEX IS SHIFTING TO RUST.",
         desc: "An in-depth look at our core system migration and the performance gains we're seeing.",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBTEL9FpcDe6BRDcG8J48oR-CAWc90s464R-nU6lQDnC1LTZOuRMQAgALv2JMqv2RKKZqE-VV0R4pX1PYEkr2DQnePlbQBJYtnJ6nSGRY_uUrLjqVCtVwi4NxqsQp9GJmIyUVxRvd6mxo68JZX0WU84S4YCQFudqspgw7uykhi5sNe-RchojlTvWjkVdqPs8eWadgHeqClYukwQd4haFDyQSeu_R0XnhPoVrWwJW7SWPyScI3NA2yWa4kISTNJcXe8SSx9-bx94VeA",
         cta: "Read More"
       },
       {
-        type: "EVENT",
-        date: "UPCOMING: NOV 05",
+        _id: "mock-update-2",
+        type: "event",
+        date: "2024-11-05",
         title: "ITER-HACK 2024: 48 HOURS OF NON-STOP INNOVATION.",
         desc: "Join 500+ participants for our flagship annual hackathon event. Prizes up to $5,000.",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuDyJ4v4SWtrH2C3Btm4EXeItuDJR6801nLwHy8NKFS71tuOuCHXJKZ6UgQewSxEtJcTxuqUMlYfCMfWuHs5PDQcwYQB3Z_97sx55p-qtygOK66u6rvmw0Nbs8TVlzPCHjW5vNWxqqmVICn3oPArZ7U0l5UUo3EXGCQIS-mxGZtUQuY75ESQCmfF0MWYnCZJEUH9tysBfgTtxJOKFLZzPvzPx1Oiv7z8DlqxPTispXyeLah13zT3Ip5jaQ9tQZvVMacXAzW5LHm-e5Y",
         cta: "Register Now"
       },
       {
-        type: "EVENT",
-        date: "FINISHED: SEP 20",
+        _id: "mock-update-3",
+        type: "event",
+        date: "2024-09-20",
         title: "ALGO-WARS: THE SURVIVAL OF THE MOST OPTIMIZED.",
         desc: "Review the highlights from our most intense competitive programming contest yet.",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuCf5Rn21Sh72TSwHNLyv6FsoTIB3qsjIrxtZuYTJ9bQomAnBkbXy4PmHUb50AfhSyGuXU-iBEspyEv9pRxPZjMYnDCyz_mzhqBrBi3mvflLrnm-aPQ4IMSbjSuPl9rMk9dSA2JJjNVtUc-Wr410cmOxDxjMpKUMmjNFtfySSgOZkQ_WLbu7wbRGRUQ5dgcuZdI0Kc5H1PVuX1qYyuQZe41k7tLZtvt9ufeQIemAfKE9cbpcvICG08a5GkRx-G6OHv1r38962h_z9ek",
@@ -168,8 +171,11 @@ export const mockData = {
     filters: ["All Protocols", "Workshops", "Hackathons", "Seminars"],
     items: [
       {
+        _id: "CX-001",
         id: "CX-001",
-        date: "October 15, 2024",
+        category: "Workshops",
+        status: "Past",
+        date: "2024-10-15T10:00:00Z",
         time: "10:00 AM - 04:00 PM",
         icon: "memory",
         title: "Algorithm Design 101",
@@ -177,8 +183,11 @@ export const mockData = {
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBbFYLKFlX7ZDThH94rVSw1dAXYDjM1vY-TDZdnvRWYZXCvZr5aPFc7gx9_gDkSDmQzOpQzJt9Pig8898-pmdrrBrtF6bLQ_tWcci23p3rnCjdmlBgqU_xnoplrdldRwR2AAh-kaaATFULRufvDYu8eFczecryooUm4j1DMAliJJicCzX80yUND_NL0CMtKW91MAiVcbq6ULocsx6ifIqzVcUgVfegLW9OU4J7ZZgmXvsWAUvDrnZKCMvHSCxMhTIhqb654QJgi63U"
       },
       {
+        _id: "CX-002",
         id: "CX-002",
-        date: "October 22, 2024",
+        category: "Seminars",
+        status: "Past",
+        date: "2024-10-22T14:00:00Z",
         time: "02:00 PM - 08:00 PM",
         icon: "hub",
         title: "Web3 Architecture Summit",
@@ -186,8 +195,11 @@ export const mockData = {
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBtouoB_yvh26LQOci0XLVGKYho04uuBtiFdRngFNaK7BV6H5R6Z1oq5f4y-zw_kPjwhBSN-zIgxMK0Sf9Uf-_epyH5ScS_H7xq-DK5C-aYcw_MYkXvYAp0Gs9uJPL2rj6xEii8r6YcGhLpnB2ME7rpCQhAIrDOVbOwUQZsLHu54Uv6-kp_13m1Rs02_6D9qTs2JJnWPaUw4B7T9mH5UDhIar0C0R8AFDqkCJJAFd4Psa3wifw5W_j50PPwH8tHn_HvxuGhKFp4i4s"
       },
       {
+        _id: "CX-003",
         id: "CX-003",
-        date: "November 05, 2024",
+        category: "Workshops",
+        status: "Past",
+        date: "2024-11-05T09:00:00Z",
         time: "09:00 AM - 05:00 PM",
         icon: "blur_on",
         title: "Quantum Computing 1.0",
@@ -209,43 +221,49 @@ export const mockData = {
         id: "01",
         name: "Alex Rivera",
         role: "President & Founder",
+        department: "Coordinator",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuCun1Hw9WnvFJml7GYJV_RKy2k1stpMZA2_BF8cd762mMPe6px3NMAFoRD7Bmu_rtNarQ0ezuEjE33OUO4rrDEmUlwSsIPNmqQ9WEyKH4_GMeCYXNDhKk0A5iWCIgBK6mZGZegZ1_v8qP--E_a-KoCgnHzjoc-xFe5upfgqAFMx_7AYhiAgGhERfVnqtN1oIF6CwyywYOSaf0RA4Kepjl02b71P_iJY9XFnlLPOg3rJLvx3FvU-7dovRCISY3F81F5hIsoj3IKyLZ4",
-        socials: ["code", "share", "link"]
+        socials: [{ platform: "github" }, { platform: "linkedin" }]
       },
       {
         id: "02",
         name: "Sam Chen",
         role: "Lead Developer",
+        department: "Team Leader",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBzjm8XUr5pY_xvWBq4Ws1d3f75LPgFKeKee5l32ciP96B0jfFLi2woh1Wz13hPX7IvW-snyZgIgz7T8eKxoZIGc5a6cjj5DsOo7STRTWjGpV9JaVHnG9HkbHwvSG2LY2AxiQgPHsmSXg1ZOwJdrtn60fOxWSnRas9iztjZz2kO55fYeeig533NRL2rh-2uiJvPRCwrPL7WHemH6YhoaevPLFCX0SnkCIqC7kqSk8RKbBMxCgsWfIMAvRQKuBgvLXis69wYZ3yAhNI",
-        socials: ["terminal", "account_tree"]
+        socials: [{ platform: "github" }, { platform: "portfolio" }]
       },
       {
         id: "03",
         name: "Jordan Smith",
         role: "UI/UX Designer",
+        department: "Core Member",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBH8u5x5qOxB0OYGePXMjoEq3-Wy4aaYGk4s5qpPtep38Pmr-Q8LLFOkAvfx4CKmYYuBq4VWShzpSz62MCOz-e05tEh9NVuD-HdSbK6Qg-89vDLAZ8z_wWQOfTESlza55ouMPsKGG6UtwdVrfZM-qc0gblJeakTGrGC9KVYso-jF_Af6Uq7yZIbz0JSUY5Z8jmbCNN2gpI6IuaDkyytzrf0eZEObNV4B0MXP46AMP4dW8etI2LfGnGcm78r0vAjHxl3Y0W2B0eJwCM",
-        socials: ["palette", "draw"]
+        socials: [{ platform: "portfolio" }, { platform: "instagram" }]
       },
       {
         id: "04",
         name: "Taylor Reed",
         role: "Full Stack Engineer",
+        department: "Core Member",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBIRdLfTc3IPqmfMqzKuWmTlw5rwSHLOBb65eNfR1MH0CEeprvyjiPAHqn_Yx5qTiyDiXpqfIFWF9FIyVL1WSFE0tM9tRAlKJU98KV4Cry-gvON8l_Hi7FsyRQBrQq3vBAU3AdCUTx3BcoaKxvD1hc4tc4lxXwJuInKhScOzvG7lGiXDuPxRbImOYlXt2vZHfK4Kl5Rrof8_htnjGHO_bwLGTtwzqeMe_WYwf5UEkgaLrcKvFBnyannD9Y0E7vlKxgI4cDcut57v0A",
-        socials: ["database", "cloud"]
+        socials: [{ platform: "github" }, { platform: "linkedin" }]
       },
       {
         id: "05",
         name: "Morgan Vane",
         role: "DevOps Lead",
+        department: "Team Leader",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuD3ZQHDzymNMtvh1DhVs0S8VuzgvTaC-FfzhzRq7kTMaHEvC4zbi-k9q12_R1ZErEkeSQr4jPuHkgTg1t-PxrD2uQ_nhFLZvHa6drJ_tp4JDButY8gOE4rnrRqqgITyfLkxJHNgwey1xDzzDankdFKNZWupBSEYmcg7FgZzjIoS5Nlw-EZijkWWgCsiuDDoTmujfXkYZZwnkeamezfFsSpEW4lHQW2iwwjbQFP5iBnsFxLAlTxO1g-5t6VdHZOKj0JsAPYD4qqmJqc",
-        socials: ["settings_suggest", "hub"]
+        socials: [{ platform: "github" }, { platform: "twitter" }]
       },
       {
         id: "06",
         name: "Casey Lee",
         role: "Product Manager",
+        department: "Member",
         image: "https://lh3.googleusercontent.com/aida-public/AB6AXuAfgWGRZ29UlOnUIB7An3gMqGrqVnbVzZ2FEPRN89wZ9D2uJgSZiYW7EFeBo2K4b6Db00PcDyc1oNW6jnZlRQn0RjWWLK-cumU7GVJwbyHMLOENQCLT4ytDUYMQ6u3BVZnCpPouGj-Jcw_YkhJKjXoX-HpXchYnEhO4tH9ByfOk4Rc3TDb7BfcR98c7TDA09L2dgMQE8RTHqF8Fvz1aU_pf1I__GehEhFMVbIlGzEkM--tp_dwcxdJzmgB5e2yF8QlRhx1wWjPY6eU",
-        socials: ["insights", "groups"]
+        socials: [{ platform: "linkedin" }]
       }
     ],
     cta: {

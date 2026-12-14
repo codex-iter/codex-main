@@ -1,8 +1,12 @@
 import { StaggerItem } from "../animations/ScrollReveal";
 import type { MemberProfile } from "../../services/codexApi";
 import AvatarImage from "../ui/AvatarImage";
+import { safeExternalUrl } from "../../lib/utils";
 
 export function ProfileHeader({ profile }: { profile: MemberProfile }) {
+  const githubHref = safeExternalUrl(profile.github_url) || (profile.github_handle ? `https://github.com/${profile.github_handle}` : null);
+  const linkedinHref = safeExternalUrl(profile.linkedin_url);
+  const portfolioHref = safeExternalUrl(profile.portfolio_url);
   return (
     <StaggerItem>
       <div className="border-4 border-slate-900 bg-white brutalist-shadow flex flex-col overflow-hidden relative">
@@ -61,9 +65,9 @@ export function ProfileHeader({ profile }: { profile: MemberProfile }) {
 
             {/* Social Links Bar */}
             <div className="flex flex-wrap gap-3 mt-4">
-              {profile.github_handle && (
+              {githubHref && (
                 <a
-                  href={profile.github_url || `https://github.com/${profile.github_handle}`}
+                  href={githubHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 border-2 border-slate-900 bg-slate-800 hover:bg-[#0707f2] px-3.5 py-1.5 text-xs font-black text-white uppercase tracking-widest transition-all shadow-[3px_3px_0px_0px_#000000] hover:-translate-y-0.5 active:translate-y-0"
@@ -72,9 +76,9 @@ export function ProfileHeader({ profile }: { profile: MemberProfile }) {
                   GitHub
                 </a>
               )}
-              {profile.linkedin_url && (
+              {linkedinHref && (
                 <a
-                  href={profile.linkedin_url}
+                  href={linkedinHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 border-2 border-slate-900 bg-slate-800 hover:bg-[#0077b5] px-3.5 py-1.5 text-xs font-black text-white uppercase tracking-widest transition-all shadow-[3px_3px_0px_0px_#000000] hover:-translate-y-0.5 active:translate-y-0"
@@ -83,9 +87,9 @@ export function ProfileHeader({ profile }: { profile: MemberProfile }) {
                   LinkedIn
                 </a>
               )}
-              {profile.portfolio_url && (
+              {portfolioHref && (
                 <a
-                  href={profile.portfolio_url}
+                  href={portfolioHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 border-2 border-slate-900 bg-slate-800 hover:bg-[#00b8a3] px-3.5 py-1.5 text-xs font-black text-white uppercase tracking-widest transition-all shadow-[3px_3px_0px_0px_#000000] hover:-translate-y-0.5 active:translate-y-0"

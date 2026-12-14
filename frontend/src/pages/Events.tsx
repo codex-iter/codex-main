@@ -50,8 +50,12 @@ function EventCard({ item, i }: { item: any, i: number }) {
       <TiltCard
         maxTilt={6}
         liftY={6}
-        className="group relative grid grid-cols-1 lg:grid-cols-2 gap-0 border-4 border-primary bg-white brutalist-shadow hover:shadow-[12px_12px_0px_0px_#03045E] cursor-pointer"
-        onClick={() => item.link && window.open(item.link, '_blank')}
+        className={`group relative grid grid-cols-1 lg:grid-cols-2 gap-0 border-4 border-primary bg-white brutalist-shadow hover:shadow-[12px_12px_0px_0px_#03045E] ${item.status !== 'Past' && item.link ? 'cursor-pointer' : ''}`}
+        onClick={() => {
+          if (item.status !== 'Past' && item.link) {
+            window.open(item.link, '_blank', 'noopener,noreferrer');
+          }
+        }}
       >
         <div className="h-64 lg:h-full overflow-hidden border-b-4 lg:border-b-0 lg:border-r-4 border-primary relative shrink-0">
           <div className={`absolute inset-0 mix-blend-multiply z-10 ${i % 2 === 0 ? 'bg-primary/20' : 'bg-[#00B4D8]/20'}`} />
@@ -122,8 +126,11 @@ function EventCard({ item, i }: { item: any, i: number }) {
               className="p-4 border-4 border-primary transition-all cursor-pointer flex items-center justify-center"
               onClick={(e) => {
                 e.stopPropagation();
+                const shareUrl = item.link || window.location.href;
                 if (navigator.share) {
-                  navigator.share({ title: item.title, url: item.link });
+                  navigator.share({ title: item.title, url: shareUrl }).catch(() => {});
+                } else if (navigator.clipboard?.writeText) {
+                  navigator.clipboard.writeText(shareUrl).catch(() => {});
                 }
               }}
             >
@@ -265,7 +272,7 @@ export default function Events() {
 
           <div className="flex flex-col gap-16 md:pl-14">
             {filteredEvents.map((item, i) => (
-              <EventCard key={item._id} item={item} i={i} />
+              <EventCard key={item._id || item.id} item={item} i={i} />
             ))}
 
             <motion.div

@@ -24,16 +24,23 @@ export default function CustomCursor() {
       cursorY.set(e.clientY - 5);
     };
 
+    const interactiveSelector = 'a,button,[role="button"],[tabindex],input,select,textarea,label';
+    const timeoutIds = new Set<number>();
+
     const onEnter = (e: Event) => {
-      const el = e.target as Element;
-      if (el.matches('a,button,[role="button"],[tabindex],input,select,textarea,label')) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(interactiveSelector)) {
         setIsHovering(true);
       }
     };
     const onLeave = (e: Event) => {
-      const el = e.target as Element;
-      if (el.matches('a,button,[role="button"],[tabindex],input,select,textarea,label')) {
-        setIsHovering(false);
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(interactiveSelector)) {
+        const relatedTarget = (e as MouseEvent).relatedTarget;
+        const related = relatedTarget instanceof Element ? relatedTarget : null;
+        if (!related?.closest(interactiveSelector)) {
+          setIsHovering(false);
+        }
       }
     };
 
@@ -42,7 +49,11 @@ export default function CustomCursor() {
       const x = e.clientX;
       const y = e.clientY;
       setParticles((prev) => [...prev, { id, x, y }]);
-      setTimeout(() => setParticles((prev) => prev.filter((p) => p.id !== id)), 600);
+      const tid = window.setTimeout(() => {
+        timeoutIds.delete(tid);
+        setParticles((prev) => prev.filter((p) => p.id !== id));
+      }, 600);
+      timeoutIds.add(tid);
     };
 
     window.addEventListener("mousemove", onMove);
@@ -54,6 +65,8 @@ export default function CustomCursor() {
       document.removeEventListener("mouseover", onEnter);
       document.removeEventListener("mouseout", onLeave);
       document.removeEventListener("click", onClick);
+      timeoutIds.forEach((tid) => window.clearTimeout(tid));
+      timeoutIds.clear();
     };
   }, [cursorX, cursorY]);
 
