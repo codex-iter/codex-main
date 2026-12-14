@@ -39,8 +39,9 @@ export function useMemberProfile(handle: string) {
     };
   }, [handle]);
 
-  const loading = profile === undefined && !error;
-  const latestSnapshot = profile?.snapshot ?? null;
+  const loading = Boolean(handle) && profile === undefined && !error;
+  const resolvedProfile = handle ? profile : null;
+  const latestSnapshot = resolvedProfile?.snapshot ?? null;
 
   // LeetCode totals for bar calc
   const lcTotal = latestSnapshot
@@ -132,16 +133,10 @@ export function useMemberProfile(handle: string) {
   }
 
   const sortedTopics = aggregateTopics(latestSnapshot?.topic_stats);
-  const badges =
-    (latestSnapshot?.badges_detail as unknown as Array<{
-      platform: string;
-      id: string;
-      name: string;
-      icon?: string;
-    }>) || [];
+  const badges = latestSnapshot?.badges_detail ?? [];
 
   return {
-    profile,
+    profile: resolvedProfile,
     latestSnapshot,
     loading,
     error,

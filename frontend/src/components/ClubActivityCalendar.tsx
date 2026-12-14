@@ -140,10 +140,11 @@ export default function ClubActivityCalendar() {
 
         {!loading && error && <CalendarError message={error} />}
 
-        {!loading && !error && days.length === 0 && <CalendarEmpty />}
+        {!loading && !error && days.length === 0 && ghDays.length === 0 && <CalendarEmpty />}
 
-        {!loading && !error && days.length > 0 && (
+        {!loading && !error && (days.length > 0 || ghDays.length > 0) && (
           <div className="flex flex-col gap-10">
+            {days.length > 0 && (
             <div>
               <h3 className="text-xl font-black uppercase text-slate-900 mb-4 tracking-tight border-l-4 border-primary pl-3">
                 Problem Solving
@@ -183,13 +184,15 @@ export default function ClubActivityCalendar() {
                 }
               />
             </div>
+            )}
 
+            {ghDays.length > 0 && (
             <div>
               <h3 className="text-xl font-black uppercase text-slate-900 mb-4 tracking-tight border-l-4 border-[#39d353] pl-3">
                 Club GitHub Commits
               </h3>
               <ActivityCalendar
-                data={ghDays.length > 0 ? [...ghDays].reverse() : [{ date: new Date().toISOString().split('T')[0], count: 0, level: 0 }]}
+                data={[...ghDays].reverse()}
                 theme={GITHUB_THEME}
                 colorScheme="light"
                 blockSize={14}
@@ -223,6 +226,7 @@ export default function ClubActivityCalendar() {
                 }
               />
             </div>
+            )}
 
 
 
@@ -248,7 +252,7 @@ export default function ClubActivityCalendar() {
       </div>
 
       {/* ── Footer legend ── */}
-      {!loading && !error && days.length > 0 && (
+      {!loading && !error && (days.length > 0 || ghDays.length > 0) && (
         <p className="mt-6 text-[11px] font-bold uppercase tracking-widest text-slate-500 border-t border-white/10 pt-4">
           Aggregated daily output across all club members · synced automatically
         </p>

@@ -40,10 +40,11 @@ export default function Arena() {
   const [isRankModalOpen, setIsRankModalOpen] = useState(false);
   const [isWinnersModalOpen, setIsWinnersModalOpen] = useState(false);
   const [selectedWinnersKey, setSelectedWinnersKey] = useState<string>(
-    () => `${new Date().getFullYear()}-${new Date().getMonth()}`
+    () => `${new Date().getUTCFullYear()}-${new Date().getUTCMonth()}`
   );
   const [historicalWinners, setHistoricalWinners] = useState<Record<string, MonthlyLeaderboardEntry[]>>({});
   const [isLoadingHistorical, setIsLoadingHistorical] = useState(false);
+  const activeWinnersKeyRef = useRef(selectedWinnersKey);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTier, setSelectedTier] = useState<TierFilter>("ALL");
   const [dsaPage, setDsaPage] = useState(1);
@@ -125,8 +126,8 @@ export default function Arena() {
   const availableLeagueMonths = useMemo<LeagueMonth[]>(() => {
     const list: LeagueMonth[] = [];
     const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
+    const currentYear = now.getUTCFullYear();
+    const currentMonth = now.getUTCMonth();
 
     const startYear = 2026;
     const startMonth = 10; // November 2026 (0-indexed)
@@ -140,8 +141,8 @@ export default function Arena() {
     }
 
     while (y > startYear || (y === startYear && m >= startMonth)) {
-      const d = new Date(y, m, 1);
-      const mName = d.toLocaleString("en-US", { month: "long" }).toUpperCase();
+      const d = new Date(Date.UTC(y, m, 1));
+      const mName = d.toLocaleString("en-US", { month: "long", timeZone: "UTC" }).toUpperCase();
       const isCurrent = y === currentYear && m === currentMonth;
       list.push({
         key: `${y}-${m}`,
@@ -161,6 +162,7 @@ export default function Arena() {
   }, []);
 
   const handleSelectWinnersMonth = async (m: LeagueMonth) => {
+    activeWinnersKeyRef.current = m.key;
     setSelectedWinnersKey(m.key);
     if (!m.isCurrent && !historicalWinners[m.key]) {
       setIsLoadingHistorical(true);
@@ -170,8 +172,12 @@ export default function Arena() {
       } catch (err) {
         console.error("[Arena] Error fetching historical winners:", err);
       } finally {
-        setIsLoadingHistorical(false);
+        if (activeWinnersKeyRef.current === m.key) {
+          setIsLoadingHistorical(false);
+        }
       }
+    } else {
+      setIsLoadingHistorical(false);
     }
   };
 
@@ -278,7 +284,8 @@ export default function Arena() {
   const getCompetitorAvatars = (m?: { avatar_url?: string | null; handle?: string | null; full_name?: string | null } | null) => {
     if (!m) return { image: "/codex_dark.png", fallback: "/codex_dark.png" };
     const cleanHandle = m.handle ? m.handle.replace(/^@/, "").trim() : "";
-    const githubUrl = cleanHandle ? `https://github.com/${cleanHandle}.png` : undefined;
+    const isUuidFallback = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanHandle);
+    const githubUrl = cleanHandle && !isUuidFallback ? `https://github.com/${cleanHandle}.png` : undefined;
     const seed = encodeURIComponent(m.full_name || cleanHandle || "warrior");
     const dicebearUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=0f172a&textColor=ffffff`;
 
@@ -1763,21 +1770,18 @@ export default function Arena() {
                 <div className="font-mono font-black text-[10px] sm:text-[11px] uppercase text-slate-900 mb-1.5 flex items-center gap-1.5">
                   <span>👑</span> BATTLE RANK TIERS
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 font-mono text-[10px] sm:text-[11px] text-center font-black">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[10px] sm:text-[11px] text-center font-black">
                   <div className="bg-black text-[#FACC15] p-1.5 border border-slate-900">
                     #1 APEX
                   </div>
                   <div className="bg-slate-900 text-white p-1.5 border border-slate-900">
-                    #2 GLADIATOR
-                  </div>
-                  <div className="bg-amber-900 text-amber-200 p-1.5 border border-slate-900">
-                    #3 WARRIOR
+                    #2-3 TIER 1 (APEX)
                   </div>
                   <div className="bg-[#0707f2] text-white p-1.5 border border-slate-900">
-                    #4-5 DIAMOND
+                    #4-10 DIAMOND
                   </div>
-                  <div className="bg-slate-200 text-slate-800 p-1.5 border border-slate-900 col-span-2 sm:col-span-1">
-                    #6+ CONTENDER
+                  <div className="bg-slate-200 text-slate-800 p-1.5 border border-slate-900">
+                    #11+ CONTENDER
                   </div>
                 </div>
               </div>
@@ -1921,7 +1925,7 @@ export default function Arena() {
                       {activeDsaWinners.map((member, idx) => (
                         <Link
                           key={member.member_id}
-                          to={`/member/${member.handle}`}
+                          to={`/profile/${member.handle}`}
                           onClick={() => setIsWinnersModalOpen(false)}
                           className="flex items-center justify-between p-1.5 sm:p-2 border-2 border-slate-900 bg-white hover:bg-slate-50 transition-colors brutalist-shadow-sm group"
                         >
@@ -1972,7 +1976,7 @@ export default function Arena() {
                       {activeDevWinners.map((member, idx) => (
                         <Link
                           key={member.member_id}
-                          to={`/member/${member.handle}`}
+                          to={`/profile/${member.handle}`}
                           onClick={() => setIsWinnersModalOpen(false)}
                           className="flex items-center justify-between p-1.5 sm:p-2 border-2 border-slate-900 bg-white hover:bg-slate-50 transition-colors brutalist-shadow-sm group"
                         >

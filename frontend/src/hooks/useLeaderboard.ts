@@ -68,8 +68,8 @@ export function useLeaderboard() {
               (entry.gfg_solved || 0);
 
             const calculatedContributions = 
-              (entry.github_contributions || 0) || 
-              (entry.valid_github_commits || 0);
+              (entry.valid_github_commits || 0) || 
+              (entry.github_contributions || 0);
 
             return {
               id: entry.id,
@@ -77,9 +77,9 @@ export function useLeaderboard() {
               globalRank: globalRankMap.get(entry.id) || 1,
               dsaRank: dsaRankMap.get(entry.id) || 1,
               devRank: devRankMap.get(entry.id) || 1,
-              handle: entry.members.github_handle ?? "",
-              full_name: entry.members.full_name ?? "—",
-              avatar_url: entry.members.avatar_url,
+              handle: entry.members?.github_handle ?? "",
+              full_name: entry.members?.full_name ?? "—",
+              avatar_url: entry.members?.avatar_url ?? null,
               total_score: entry.total_score,
               dsa_score: entry.dsa_score,
               dev_score: entry.dev_score,

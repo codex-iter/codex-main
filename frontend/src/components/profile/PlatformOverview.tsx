@@ -192,7 +192,6 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
 
           {(Boolean(profile.gfg_handle) || (stats.gfg_solved || 0) > 0 || (stats.gfg_score || 0) > 0) && (
             <PlatformCard platform="GeeksForGeeks" href={profile.gfg_handle ? `https://auth.geeksforgeeks.org/user/${profile.gfg_handle}` : null}>
-              <StatRow label="Score" value={stats.gfg_score || 0} />
               <StatRow label="Solved" value={stats.gfg_solved || 0} />
               <StatRow label="Coding Score" value={stats.gfg_score || 0} />
             </PlatformCard>
@@ -216,7 +215,7 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           )}
 
           {(Boolean(profile.github_handle) || (stats.valid_github_commits || 0) > 0) && (
-            <PlatformCard platform="GitHub" href={profile.github_handle ? (profile.github_url || `https://github.com/${profile.github_handle}`) : null}>
+            <PlatformCard platform="GitHub" href={profile.github_handle ? (profile.github_url && /^https?:\/\//i.test(profile.github_url.trim()) ? profile.github_url.trim() : `https://github.com/${profile.github_handle}`) : null}>
               <StatRow label="Contributions" value={stats.valid_github_commits || 0} />
               <StatRow label="PRs Opened" value={stats.github_prs || 0} />
               <StatRow label="Issues" value={stats.github_issues || 0} />

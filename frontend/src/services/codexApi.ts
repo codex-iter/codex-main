@@ -94,6 +94,7 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
 
   if (todayError) {
     console.error("[codexApi] getDailyLeaderboard error:", todayError.message);
+    throw new Error(todayError.message);
   }
 
   if (todayData && todayData.length > 0) {
@@ -108,7 +109,12 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
     .limit(1)
     .maybeSingle();
 
-  if (latestError || !latestSnap?.snapshot_date) {
+  if (latestError) {
+    console.error("[codexApi] getDailyLeaderboard latest snapshot error:", latestError.message);
+    throw new Error(latestError.message);
+  }
+
+  if (!latestSnap?.snapshot_date) {
     return [];
   }
 
@@ -120,7 +126,7 @@ export async function getDailyLeaderboard(): Promise<LeaderboardEntry[]> {
 
   if (fallbackError) {
     console.error("[codexApi] getDailyLeaderboard fallback error:", fallbackError.message);
-    return [];
+    throw new Error(fallbackError.message);
   }
 
   return (fallbackData ?? []) as unknown as LeaderboardEntry[];
@@ -222,20 +228,7 @@ export interface ClubStatsSummary {
   total_club_contests: number;
 }
 
-export async function getClubStatsSummary(): Promise<ClubStatsSummary> {
-  const defaultStats: ClubStatsSummary = {
-    total_leetcode: 0,
-    total_codeforces: 0,
-    total_codechef: 0,
-    total_gfg: 0,
-    total_hackerrank_badges: 0,
-    total_club_solved: 0,
-    total_fundamentals: 0,
-    total_dsa: 0,
-    total_cp: 0,
-    total_club_contests: 0,
-  };
-
+export async function getClubStatsSummary(): Promise<ClubStatsSummary | null> {
   try {
     const { data, error } = await supabase
       .from("club_stats_summary")
@@ -245,10 +238,10 @@ export async function getClubStatsSummary(): Promise<ClubStatsSummary> {
 
     if (error) {
       console.error("[codexApi] getClubStatsSummary error:", error.message);
-      return defaultStats;
+      return null;
     }
 
-    if (!data) return defaultStats;
+    if (!data) return null;
 
     return {
       total_leetcode: data.total_leetcode || 0,
@@ -264,7 +257,7 @@ export async function getClubStatsSummary(): Promise<ClubStatsSummary> {
     };
   } catch (err) {
     console.error("[codexApi] getClubStatsSummary error:", err);
-    return defaultStats;
+    return null;
   }
 }
 
@@ -307,8 +300,8 @@ export interface MemberSnapshot {
   leetcode_contests: number;
   codeforces_contests: number;
   codechef_contests: number;
-  topic_stats: Record<string, number> | null;
-  badges_detail: Record<string, unknown> | null;
+  topic_stats: Record<string, Record<string, number>> | null;
+  badges_detail: Array<{ platform: string; id: string; name: string; icon?: string }> | null;
 }
 
 export interface MemberProfile {
@@ -357,7 +350,7 @@ export async function getMemberProfile(handle: string): Promise<MemberProfile | 
 
     const member = members[0] as Omit<MemberProfile, "snapshot">;
 
-    const { data: snapshots } = await supabase
+    const { data: snapshots, error: snapshotsError } = await supabase
       .from("activity_snapshots")
       .select(
         `snapshot_date, total_score, dsa_score, dev_score, active_days, current_streak, max_streak,
@@ -371,6 +364,11 @@ export async function getMemberProfile(handle: string): Promise<MemberProfile | 
       .eq("member_id", member.id)
       .order("snapshot_date", { ascending: false })
       .limit(1);
+
+    if (snapshotsError) {
+      console.error("[codexApi] getMemberProfile snapshot error:", snapshotsError.message);
+      throw new Error(snapshotsError.message);
+    }
 
     return {
       ...member,
@@ -457,7 +455,7 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
 
     if (membersError) {
       console.error("[codexApi] getMonthlyLeaderboard members error:", membersError.message);
-      return [];
+      throw new Error(membersError.message);
     }
 
     if (!members || members.length === 0) return [];
@@ -493,11 +491,12 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
         .lte("snapshot_date", lastDayTargetStr)
         .in("member_id", memberIds)
         .order("snapshot_date", { ascending: true })
+        .order("member_id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
 
       if (snapshotsError) {
         console.error("[codexApi] getMonthlyLeaderboard snapshots error:", snapshotsError.message);
-        return [];
+        throw new Error(snapshotsError.message);
       }
 
       if (pageData && pageData.length > 0) {
@@ -558,6 +557,7 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
       let monthly_codeforces = 0;
       let monthly_codechef = 0;
       let monthly_gfg = 0;
+      let monthly_prs = 0;
       if (!isSingleSnap) {
         for (let i = 1; i < memberSnaps.length; i++) {
           const prev = memberSnaps[i - 1];
@@ -567,17 +567,18 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
           const cfDelta = processPlatform(prev.codeforces_solved, curr.codeforces_solved);
           const ccDelta = processPlatform(prev.codechef_solved, curr.codechef_solved);
           const gfgDelta = processPlatform(prev.gfg_solved, curr.gfg_solved);
+          const prDelta = processPlatform(prev.github_prs, curr.github_prs);
 
           monthly_leetcode += lcDelta;
           monthly_codeforces += cfDelta;
           monthly_codechef += ccDelta;
           monthly_gfg += gfgDelta;
+          monthly_prs += prDelta;
           monthly_problems_solved += (lcDelta + cfDelta + ccDelta + gfgDelta);
         }
       }
 
       const monthly_commits = isSingleSnap ? 0 : Math.max(0, getCommits(latest) - getCommits(baseline));
-      const monthly_prs = isSingleSnap ? 0 : Math.max(0, (latest.github_prs || 0) - (baseline.github_prs || 0));
 
       results.push({
         member_id: member.id,
@@ -610,7 +611,7 @@ export async function getMonthlyLeaderboard(targetYear?: number, targetMonth?: n
     });
   } catch (err) {
     console.error("[codexApi] getMonthlyLeaderboard unexpected error:", err);
-    return [];
+    throw err;
   }
 }
 

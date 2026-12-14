@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom"
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom"
 import { AnimatePresence } from "framer-motion"
 import Home from "./pages/Home"
 import Blogs from "./pages/Blogs"
@@ -47,6 +47,7 @@ function AnimatedRoutes() {
           <Route path="/leaderboard" element={<PageTransition><Leaderboard /></PageTransition>} />
           <Route path="/profile/:handle" element={<PageTransition><MemberProfile /></PageTransition>} />
           <Route path="/arena" element={<PageTransition><Arena /></PageTransition>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AnimatePresence>
     </>
