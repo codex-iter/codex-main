@@ -78,6 +78,12 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
         and not summary_payload.get("error")
         and ("data" in summary_payload or "totalSolved" in summary_payload or "totalProblemsSolved" in summary_payload)
     )
+    stats_ok = bool(
+        stats_resp
+        and isinstance(stats_resp, dict)
+        and not stats_resp.get("error")
+        and (isinstance(stats_data.get("byDifficulty"), dict) or "byDifficulty" in stats_data)
+    )
 
     result = {
         "gfg_solved": solved,
@@ -89,6 +95,7 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
         "gfg_hard": gfg_hard,
         "gfg_max_rating": _gfg_max_rating,
         "gfg_topics": gfg_topics,
+        "_stats_ok": stats_ok,
         "_fetch_ok": is_valid,
     }
     log.info("    ✓ GFG          -> solved=%d [S=%d B=%d E=%d M=%d H=%d]",
