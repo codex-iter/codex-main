@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 sys.modules.setdefault("supabase", types.SimpleNamespace(Client=object, create_client=lambda *_: None))
-sys.modules.setdefault("dotenv", types.SimpleNamespace(load_dotenv=lambda: None))
+sys.modules.setdefault("dotenv", types.SimpleNamespace(load_dotenv=lambda *args, **kwargs: None))
 
 import db
 import main
@@ -304,3 +304,116 @@ class SnapshotSafetyTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(res["_fetch_ok"])
         self.assertEqual(res["hackerrank_badges"], 0)
+
+    async def test_preserves_gfg_breakdown_when_stats_endpoint_fails(self):
+        from fetchers.gfg import fetch_gfg
+        from unittest.mock import MagicMock
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "gfg_solved": 100,
+            "gfg_score": 100,
+            "gfg_school": 10,
+            "gfg_basic": 10,
+            "gfg_easy": 30,
+            "gfg_medium": 40,
+            "gfg_hard": 10,
+            "topic_stats": {"gfg": {"Arrays": 20}},
+        }
+        member = {"id": "m-gfg", "full_name": "GFG User", "gfg_handle": "gfg_user"}
+        with patch("fetchers.gfg.safe_fetch", new=AsyncMock(side_effect=[{"data": {"totalSolved": 101}}, {}, {}])):
+            gfg_data = await fetch_gfg(MagicMock(), "gfg_user")
+
+        self.assertTrue(gfg_data["_fetch_ok"])
+        self.assertFalse(gfg_data["_stats_ok"])
+
+        with patch.object(main, "fetch_gfg", new=AsyncMock(return_value=gfg_data)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        self.assertEqual(res["gfg_solved"], 101)
+        self.assertEqual(res["gfg_medium"], 40)
+        self.assertEqual(res["gfg_hard"], 10)
+        self.assertEqual(res["topic_stats"]["gfg"], {"Arrays": 20})
+
+    async def test_preserves_badges_per_platform_on_partial_failure(self):
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "badges_detail": [
+                {"platform": "leetcode", "id": "b1", "name": "50 Days Badge"},
+                {"platform": "hackerrank", "id": "sql", "name": "SQL"},
+            ],
+        }
+        member = {"id": "m-badges", "full_name": "Badge User", "leetcode_handle": "lc", "hackerrank_handle": "hr"}
+        lc_failed = {
+            "leetcode_total": 10, "leetcode_easy": 10, "leetcode_medium": 0, "leetcode_hard": 0,
+            "_summary_ok": True, "_contest_ok": True, "_badges_ok": False, "_lc_badges_list": [], "_fetch_ok": True,
+        }
+        hr_ok = {
+            "hackerrank_badges": 1, "hr_badges_list": [{"id": "sql", "name": "SQL"}], "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_failed)), \
+             patch.object(main, "fetch_hackerrank", new=AsyncMock(return_value=hr_ok)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        platforms = {b["platform"] for b in res["badges_detail"]}
+        self.assertEqual(platforms, {"leetcode", "hackerrank"})
+
+    async def test_repo_count_updates_during_rolling_github_commit_dip(self):
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "raw_github_commits": 500,
+            "valid_github_commits": 500,
+            "github_contributions": 500,
+            "github_repos": 10,
+        }
+        member = {"id": "m-repo", "full_name": "Repo Builder", "github_handle": "builder"}
+        gh_data = {
+            "github_contributions": 495,
+            "github_repos": 15,
+            "github_prs": 0,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_data)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        self.assertEqual(res["raw_github_commits"], 500)
+        self.assertEqual(res["github_repos"], 15)
+
+    async def test_streak_does_not_reset_against_auto_seeded_baseline(self):
+        day1 = {"snapshot_date": "2026-12-14", "leetcode_total": 10, "current_streak": 1, "active_days": 1, "max_streak": 1}
+        baseline = {"snapshot_date": "2026-12-01", "leetcode_total": 10, "current_streak": 1, "active_days": 1, "max_streak": 1}
+        lc_day2 = {"leetcode_total": 11, "leetcode_easy": 11, "leetcode_medium": 0, "leetcode_hard": 0, "_summary_ok": True, "_contest_ok": True, "_badges_ok": True, "_fetch_ok": True}
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_day2)), \
+             patch.object(db, "get_recent_snapshots", return_value=[day1, baseline]):
+            res = await main.sync_member_async(object(), object(), {"id": "m-new", "full_name": "New", "leetcode_handle": "u"}, "2026-12-15")
+
+        self.assertEqual(res["current_streak"], 2)
+        self.assertEqual(res["max_streak"], 2)
+
+    async def test_streak_does_not_reset_against_flagged_adjacent_baseline(self):
+        day1 = {"snapshot_date": "2026-12-02", "leetcode_total": 10, "current_streak": 1, "active_days": 1, "max_streak": 1}
+        baseline = {"snapshot_date": "2026-12-01", "is_baseline": True, "leetcode_total": 10, "current_streak": 1, "active_days": 1, "max_streak": 1}
+        lc_day2 = {"leetcode_total": 11, "leetcode_easy": 11, "leetcode_medium": 0, "leetcode_hard": 0, "_summary_ok": True, "_contest_ok": True, "_badges_ok": True, "_fetch_ok": True}
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_day2)), \
+             patch.object(db, "get_recent_snapshots", return_value=[day1, baseline]):
+            res = await main.sync_member_async(object(), object(), {"id": "m-new2", "full_name": "New2", "leetcode_handle": "u"}, "2026-12-03")
+
+        self.assertEqual(res["current_streak"], 2)
+
+    def test_backfill_aborts_upsert_and_exits_nonzero_on_fetch_failure(self):
+        import os
+        from unittest.mock import MagicMock
+        with patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_SERVICE_ROLE_KEY": "stub"}, clear=False):
+            import backfill_club_github
+        mock_sb = MagicMock()
+        mock_sb.table.return_value.select.return_value.eq.return_value.range.return_value.execute.return_value.data = [{"github_handle": "https://github.com/octocat"}]
+        with patch.object(backfill_club_github, "supabase", mock_sb), \
+             patch.object(backfill_club_github, "fetch_github_native_contributions", return_value=None) as mock_fetch:
+            with self.assertRaises(SystemExit) as ctx:
+                backfill_club_github.backfill()
+        mock_fetch.assert_called_once_with("octocat")
+        self.assertEqual(ctx.exception.code, 1)
+        mock_sb.table.return_value.upsert.assert_not_called()

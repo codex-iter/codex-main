@@ -1,9 +1,11 @@
 import os
 import re
+import sys
 import requests
 from dotenv import load_dotenv
 from supabase import create_client, Client
 from datetime import datetime, timedelta, timezone
+from fetchers.utils import clean_handle
 
 # Load environment variables from available env paths
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -14,8 +16,8 @@ for env_name in [".env.local", ".env"]:
 load_dotenv(os.path.join(current_dir, "..", ".env"))
 load_dotenv()
 
-SUPABASE_URL = os.environ.get("VITE_SUPABASE_URL") or os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("VITE_SUPABASE_ANON_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+SUPABASE_URL = os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL")
+SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("VITE_SUPABASE_ANON_KEY")
 
 if not SUPABASE_URL or not SUPABASE_KEY:
     raise ValueError("Supabase credentials missing in env")
@@ -34,9 +36,12 @@ def fetch_github_native_contributions(handle):
     date_counts = {}
     try:
         res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 404:
+            print(f"GitHub handle not found (404) for {handle}; skipping.")
+            return {}
         if res.status_code != 200:
             print(f"Failed native fetch for {handle}: {res.status_code}")
-            return {}
+            return None
         
         html = res.text
         td_pattern = re.compile(r'<td[^>]*class="[^"]*ContributionCalendar-day[^"]*"[^>]*>')
@@ -60,6 +65,7 @@ def fetch_github_native_contributions(handle):
                     date_counts[c_date] = count
     except Exception as e:
         print(f"Error fetching native github for {handle}: {e}")
+        return None
         
     return date_counts
 
@@ -76,8 +82,12 @@ def backfill():
             break
         start += page_size
     
-    handles = [m["github_handle"] for m in members if m.get("github_handle")]
+    handles = [clean_handle(m["github_handle"]) for m in members if m.get("github_handle")]
+    handles = [h for h in handles if h]
     print(f"Found {len(handles)} active members with GitHub handles.")
+    if not handles:
+        print("Skipping club_github_history upsert: no valid handles found.")
+        return
     
     # 2. Setup dictionary to aggregate counts
     # Pre-fill last 365 days with 0
@@ -88,21 +98,30 @@ def backfill():
         date_map[d.isoformat()] = 0
         
     # 3. Fetch natively from Github
+    failed_handles = []
     for handle in handles:
         counts = fetch_github_native_contributions(handle)
+        if counts is None:
+            failed_handles.append(handle)
+            continue
         for c_date, c_count in counts.items():
             if c_date in date_map:
                 date_map[c_date] += c_count
+
+    if failed_handles:
+        print(f"Aborting club_github_history upsert to preserve existing data; failed for {len(failed_handles)}/{len(handles)} handle(s): {failed_handles}")
+        sys.exit(1)
             
     # 4. Prepare bulk upsert
     upsert_data = [{"date": d, "commits": c} for d, c in date_map.items()]
     
     # 5. Push to Supabase
     try:
-        res = supabase.table("club_github_history").upsert(upsert_data).execute()
+        supabase.table("club_github_history").upsert(upsert_data).execute()
         print(f"Successfully upserted {len(upsert_data)} rows into club_github_history.")
     except Exception as e:
         print(f"Error inserting into Supabase: {e}")
+        raise
 
 if __name__ == "__main__":
     backfill()

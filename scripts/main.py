@@ -184,12 +184,16 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
         gh_prs = gh_data.get("github_prs", 0)
         gh_issues = gh_data.get("github_issues", 0)
 
-        # Commits & Repos from GraphQL
-        if yesterday_snap and (not gh_data.get("_gql_ok", gh_data.get("_fetch_ok")) or gh_commits < yesterday_snap.get("raw_github_commits", 0)):
+        # Commits & Repos from GraphQL (decoupled so rolling commit dips do not freeze repo count)
+        gql_ok = gh_data.get("_gql_ok", gh_data.get("_fetch_ok"))
+        if yesterday_snap and (not gql_ok or gh_commits < yesterday_snap.get("raw_github_commits", 0)):
             snapshot["github_contributions"] = yesterday_snap.get("raw_github_commits", 0)
-            snapshot["github_repos"] = yesterday_snap.get("github_repos", 0)
         else:
             snapshot["github_contributions"] = gh_commits
+
+        if yesterday_snap and (not gql_ok or gh_repos < yesterday_snap.get("github_repos", 0)):
+            snapshot["github_repos"] = yesterday_snap.get("github_repos", 0)
+        else:
             snapshot["github_repos"] = gh_repos
 
         # PRs protected independently against Search API secondary rate limit
@@ -307,16 +311,25 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
                 "gfg_hard": yesterday_snap.get("gfg_hard", 0),
             })
         else:
-            snapshot.update({
-                "gfg_solved": gfg_solved,
-                "gfg_score": gfg_data.get("gfg_score", 0),
-                "gfg_school": gfg_data.get("gfg_school", 0),
-                "gfg_basic": gfg_data.get("gfg_basic", 0),
-                "gfg_easy": gfg_data.get("gfg_easy", 0),
-                "gfg_medium": gfg_data.get("gfg_medium", 0),
-                "gfg_hard": gfg_data.get("gfg_hard", 0),
-            })
-            _gfg_topics = gfg_data.get("gfg_topics", {})
+            snapshot["gfg_solved"] = gfg_solved
+            snapshot["gfg_score"] = gfg_data.get("gfg_score", 0)
+            if yesterday_snap and not gfg_data.get("_stats_ok", True):
+                snapshot.update({
+                    "gfg_school": yesterday_snap.get("gfg_school", 0),
+                    "gfg_basic": yesterday_snap.get("gfg_basic", 0),
+                    "gfg_easy": yesterday_snap.get("gfg_easy", 0),
+                    "gfg_medium": yesterday_snap.get("gfg_medium", 0),
+                    "gfg_hard": yesterday_snap.get("gfg_hard", 0),
+                })
+            else:
+                snapshot.update({
+                    "gfg_school": gfg_data.get("gfg_school", 0),
+                    "gfg_basic": gfg_data.get("gfg_basic", 0),
+                    "gfg_easy": gfg_data.get("gfg_easy", 0),
+                    "gfg_medium": gfg_data.get("gfg_medium", 0),
+                    "gfg_hard": gfg_data.get("gfg_hard", 0),
+                })
+                _gfg_topics = gfg_data.get("gfg_topics", {})
 
     if hr_handle and hr_data:
         hr_badges = hr_data.get("hackerrank_badges", 0)
@@ -342,8 +355,26 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             if not new_topic_stats.get(platform) and old_topic_stats.get(platform):
                 new_topic_stats[platform] = old_topic_stats[platform]
                 
-        # Merge badges: if new is empty but old exists, keep old
-        if not new_badges_detail and old_badges_detail:
+        # Merge badges per platform so a single-platform failure does not wipe the other platform's badges
+        lc_badges_failed = bool(lc_handle and not lc_data.get("_badges_ok", lc_data.get("_fetch_ok", False)))
+        hr_badges_failed = bool(hr_handle and not hr_data.get("_fetch_ok", False))
+        existing_badge_keys = {
+            (b.get("platform"), b.get("id"), b.get("name"))
+            for b in new_badges_detail
+            if isinstance(b, dict)
+        }
+        if old_badges_detail and (lc_badges_failed or hr_badges_failed):
+            for badge in old_badges_detail:
+                if not isinstance(badge, dict):
+                    continue
+                plat = badge.get("platform")
+                key = (plat, badge.get("id"), badge.get("name"))
+                if key in existing_badge_keys:
+                    continue
+                if (plat == "leetcode" and lc_badges_failed) or (plat == "hackerrank" and hr_badges_failed):
+                    new_badges_detail.append(badge)
+                    existing_badge_keys.add(key)
+        elif not new_badges_detail and old_badges_detail:
             new_badges_detail = old_badges_detail
             
     snapshot["topic_stats"] = new_topic_stats
@@ -380,8 +411,20 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     prev_total = yesterday_total
 
     if days_since_snap == 1:
-        day_before_total = calculate_total_activity(day_before_snap) if day_before_snap else 0
-        coded_yesterday = yesterday_total > day_before_total
+        day_before_gap = None
+        if day_before_snap and day_before_snap.get("snapshot_date") and yesterday_snap and yesterday_snap.get("snapshot_date"):
+            try:
+                last_date = datetime.strptime(yesterday_snap["snapshot_date"], "%Y-%m-%d").date()
+                db_date = datetime.strptime(day_before_snap["snapshot_date"], "%Y-%m-%d").date()
+                day_before_gap = (last_date - db_date).days
+            except Exception:
+                day_before_gap = None
+        if not day_before_snap or day_before_snap.get("is_baseline") or (day_before_gap is not None and day_before_gap > 1):
+            # Do not compare against an auto-seeded 1st-of-month baseline or distant prior snapshot
+            coded_yesterday = yesterday_snap.get("current_streak", 0) > 0
+        else:
+            day_before_total = calculate_total_activity(day_before_snap)
+            coded_yesterday = yesterday_total > day_before_total
         base_streak = yesterday_snap.get("current_streak", 0) if coded_yesterday else 0
     elif days_since_snap == 2:
         # Grace window for a single missed sync day: maintain current streak baseline
@@ -471,6 +514,7 @@ async def run_sync() -> None:
                         import copy
                         baseline_copy = copy.deepcopy(result)
                         baseline_copy["snapshot_date"] = first_of_month
+                        baseline_copy["is_baseline"] = True
                         upsert_snapshot(supabase_client, baseline_copy)
                         log.info("  ✓ Auto-seeded 1st-of-month baseline for new member %s", name)
                         
