@@ -114,7 +114,7 @@ def clean_handle(handle: str | None) -> str:
     if not handle:
         return ""
     h = str(handle).strip()
-    if h.startswith("http://") or h.startswith("https://"):
+    if h.lower().startswith(("http://", "https://")):
         try:
             from urllib.parse import urlparse
             parsed = urlparse(h)

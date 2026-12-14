@@ -34,7 +34,7 @@ async def fetch_github(session: aiohttp.ClientSession, handle: str) -> dict:
     import urllib.parse
     from .utils import clean_handle
     clean_h = clean_handle(handle)
-    encoded_handle = urllib.parse.quote(clean_h)
+    encoded_handle = urllib.parse.quote(clean_h, safe="")
     
     pr_url = f"https://api.github.com/search/issues?q=author:{encoded_handle}+type:pr"
     issue_url = f"https://api.github.com/search/issues?q=author:{encoded_handle}+type:issue"
@@ -62,20 +62,18 @@ async def fetch_github(session: aiohttp.ClientSession, handle: str) -> dict:
         return_exceptions=True
     )
     
-    gql_ok = bool(
-        not isinstance(gql_data, Exception)
-        and gql_data
-        and gql_data.get("data", {}).get("user") is not None
-    )
+    gql_dict = gql_data if isinstance(gql_data, dict) else {}
+    gql_user = (gql_dict.get("data") or {}).get("user") if isinstance(gql_dict.get("data"), dict) else None
+    gql_ok = gql_user is not None
     prs_ok = bool(
-        not isinstance(pr_data, Exception)
-        and pr_data
+        isinstance(pr_data, dict)
         and "total_count" in pr_data
+        and not pr_data.get("incomplete_results")
     )
     issues_ok = bool(
-        not isinstance(issue_data, Exception)
-        and issue_data
+        isinstance(issue_data, dict)
         and "total_count" in issue_data
+        and not issue_data.get("incomplete_results")
     )
 
     result = {
@@ -89,21 +87,19 @@ async def fetch_github(session: aiohttp.ClientSession, handle: str) -> dict:
         "_fetch_ok": gql_ok,
     }
 
-    if not isinstance(gql_data, Exception) and gql_data:
-        user = gql_data.get("data", {}).get("user") or {}
+    if gql_user is not None:
         contributions = (
-            user.get("contributionsCollection", {})
-                .get("contributionCalendar", {})
+            ((gql_user.get("contributionsCollection") or {}).get("contributionCalendar") or {})
                 .get("totalContributions", 0)
         )
-        repos = user.get("repositories", {}).get("totalCount", 0)
+        repos = (gql_user.get("repositories") or {}).get("totalCount", 0)
         result["github_contributions"] = _safe_int(contributions)
         result["github_repos"] = _safe_int(repos)
         
-    if not isinstance(pr_data, Exception) and pr_data:
+    if isinstance(pr_data, dict):
         result["github_prs"] = _safe_int(pr_data.get("total_count", 0))
         
-    if not isinstance(issue_data, Exception) and issue_data:
+    if isinstance(issue_data, dict):
         result["github_issues"] = _safe_int(issue_data.get("total_count", 0))
 
     log.info("    ✓ GitHub       -> %s", result)

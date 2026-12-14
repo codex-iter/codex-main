@@ -49,12 +49,14 @@ def calculate_score(snapshot: dict) -> dict:
         # Fallback when difficulty breakdown is unavailable from the scraper
         gfg_weight = (snapshot.get("gfg_solved") or 0) * 1.5
     else:
+        unaccounted = max(0, (snapshot.get("gfg_solved") or 0) - gfg_breakdown_sum)
         gfg_weight = (
             (snapshot.get("gfg_school") or 0) * 0.15 +
             (snapshot.get("gfg_basic") or 0) * 0.5 +
             (snapshot.get("gfg_easy") or 0) * 1.0 +
             (snapshot.get("gfg_medium") or 0) * 3.0 +
-            (snapshot.get("gfg_hard") or 0) * 6.0
+            (snapshot.get("gfg_hard") or 0) * 6.0 +
+            unaccounted * 1.5
         )
 
     cc_solved = (snapshot.get("codechef_solved") or 0) * 2.0

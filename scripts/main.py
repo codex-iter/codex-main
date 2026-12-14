@@ -40,7 +40,7 @@ INTER_CHUNK_SLEEP = 3            # seconds to sleep between member chunks
 def sanitize_topic_map(topics: dict) -> dict:
     from fetchers.utils import _safe_int
     sanitized = {}
-    ignore_pattern = re.compile(r"start\d+|_adm$|admin|cakewalk|simple", re.IGNORECASE)
+    ignore_pattern = re.compile(r"start\d+|_adm$|admin|cakewalk|^simple$", re.IGNORECASE)
     
     aliases = {
         "two-pointer-algorithm": "Two Pointers",
@@ -94,16 +94,16 @@ def build_badges_detail(lc_badges_list: list, lc_badge_name: str, hr_badges_list
 def calculate_total_activity(snapshot: dict) -> int:
     commits = snapshot.get("valid_github_commits")
     if commits is None or commits == 0:
-        commits = snapshot.get("github_contributions", 0)
+        commits = snapshot.get("github_contributions") or 0
     return (
-        snapshot.get("leetcode_total", 0) +
-        snapshot.get("codeforces_solved", 0) +
-        snapshot.get("codechef_solved", 0) +
-        snapshot.get("gfg_solved", 0) +
-        snapshot.get("hackerrank_badges", 0) +
+        (snapshot.get("leetcode_total") or 0) +
+        (snapshot.get("codeforces_solved") or 0) +
+        (snapshot.get("codechef_solved") or 0) +
+        (snapshot.get("gfg_solved") or 0) +
+        (snapshot.get("hackerrank_badges") or 0) +
         commits +
-        snapshot.get("github_prs", 0) +
-        snapshot.get("github_issues", 0)
+        (snapshot.get("github_prs") or 0) +
+        (snapshot.get("github_issues") or 0)
     )
 
 async def sync_member_async(supabase_client, session: aiohttp.ClientSession, member: dict, today: str) -> dict:
@@ -153,6 +153,7 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     _lc_badges_list = []; _lc_badge_name = ""; _hr_badges_list = []
     _cc_topics = {}; _gfg_topics = {}; _hr_topics = {}; _lc_summary = {}
     _cf_contests = 0; _lc_contests = 0; _cc_contests = 0
+    _hr_badges_preserved = False
 
     from db import get_recent_snapshots
     from datetime import datetime, timedelta
@@ -228,7 +229,7 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             snapshot["codeforces_rank_title"] = yesterday_snap.get("codeforces_rank_title", "Unrated")
         else:
             snapshot["codeforces_rating"] = cf_rating
-            snapshot["codeforces_max_rating"] = cf_max_rating
+            snapshot["codeforces_max_rating"] = max(cf_max_rating, yesterday_snap.get("codeforces_max_rating", 0) if yesterday_snap else 0)
             snapshot["codeforces_rank_title"] = cf_rank
 
         # Contest count protection
@@ -270,9 +271,11 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             _lc_contests = yesterday_snap.get("leetcode_contests", 0)
         else:
             snapshot["leetcode_rating"] = lc_rating
-            snapshot["leetcode_max_rating"] = lc_max_rating
-            snapshot["leetcode_contests"] = lc_contests
-            _lc_contests = lc_contests
+            prev_lc_max = yesterday_snap.get("leetcode_max_rating", 0) if yesterday_snap else 0
+            prev_lc_contests = yesterday_snap.get("leetcode_contests", 0) if yesterday_snap else 0
+            snapshot["leetcode_max_rating"] = max(lc_max_rating, prev_lc_max)
+            snapshot["leetcode_contests"] = max(lc_contests, prev_lc_contests)
+            _lc_contests = snapshot["leetcode_contests"]
 
         _lc_badge_name = lc_data.get("lc_badge_name", "")
         _lc_badges_list = lc_data.get("_lc_badges_list", [])
@@ -289,14 +292,20 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             _cc_contests = yesterday_snap.get("codechef_contests", 0)
             # No active days delta since fetch failed
         else:
+            prev_cc_rating = yesterday_snap.get("codechef_rating", 0) if yesterday_snap else 0
+            prev_cc_max = yesterday_snap.get("codechef_max_rating", 0) if yesterday_snap else 0
+            prev_cc_contests = yesterday_snap.get("codechef_contests", 0) if yesterday_snap else 0
+            cc_rating = cc_data.get("codechef_rating", 0)
+            cc_max_rating = cc_data.get("codechef_max_rating", 0)
+            cc_contests = cc_data.get("cc_contests_attended", 0)
             snapshot.update({
-                "codechef_rating": cc_data.get("codechef_rating", 0),
-                "codechef_max_rating": cc_data.get("codechef_max_rating", 0),
+                "codechef_rating": cc_rating if cc_rating > 0 else prev_cc_rating,
+                "codechef_max_rating": max(cc_max_rating, prev_cc_max),
                 "codechef_solved": cc_solved,
-                "codechef_contests": cc_data.get("cc_contests_attended", 0)
+                "codechef_contests": max(cc_contests, prev_cc_contests),
             })
             _cc_topics = cc_data.get("cc_topics", {})
-            _cc_contests = cc_data.get("cc_contests_attended", 0)
+            _cc_contests = snapshot["codechef_contests"]
 
     if gfg_handle and gfg_data:
         gfg_solved = gfg_data.get("gfg_solved", 0)
@@ -335,6 +344,7 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
         hr_badges = hr_data.get("hackerrank_badges", 0)
         if yesterday_snap and (not hr_data.get("_fetch_ok") or hr_badges < yesterday_snap.get("hackerrank_badges", 0)):
             snapshot["hackerrank_badges"] = yesterday_snap.get("hackerrank_badges", 0)
+            _hr_badges_preserved = True
         else:
             snapshot["hackerrank_badges"] = hr_badges
             _hr_badges_list = hr_data.get("hr_badges_list", [])
@@ -355,27 +365,38 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             if not new_topic_stats.get(platform) and old_topic_stats.get(platform):
                 new_topic_stats[platform] = old_topic_stats[platform]
                 
-        # Merge badges per platform so a single-platform failure does not wipe the other platform's badges
+        # Merge badges per platform and deduplicate by (platform, name)
         lc_badges_failed = bool(lc_handle and not lc_data.get("_badges_ok", lc_data.get("_fetch_ok", False)))
-        hr_badges_failed = bool(hr_handle and not hr_data.get("_fetch_ok", False))
-        existing_badge_keys = {
-            (b.get("platform"), b.get("id"), b.get("name"))
-            for b in new_badges_detail
-            if isinstance(b, dict)
-        }
-        if old_badges_detail and (lc_badges_failed or hr_badges_failed):
+        lc_contest_failed = bool(lc_handle and not lc_data.get("_contest_ok", lc_data.get("_fetch_ok", False)))
+        hr_badges_failed = bool(hr_handle and (not hr_data.get("_fetch_ok", False) or _hr_badges_preserved))
+
+        merged_badges: dict = {}
+        for b in new_badges_detail:
+            if not isinstance(b, dict):
+                continue
+            key = (b.get("platform"), b.get("name"))
+            merged_badges[key] = b
+
+        if old_badges_detail and (lc_badges_failed or lc_contest_failed or hr_badges_failed):
             for badge in old_badges_detail:
                 if not isinstance(badge, dict):
                     continue
                 plat = badge.get("platform")
-                key = (plat, badge.get("id"), badge.get("name"))
-                if key in existing_badge_keys:
-                    continue
-                if (plat == "leetcode" and lc_badges_failed) or (plat == "hackerrank" and hr_badges_failed):
-                    new_badges_detail.append(badge)
-                    existing_badge_keys.add(key)
+                key = (plat, badge.get("name"))
+                existing = merged_badges.get(key)
+                if plat == "hackerrank" and hr_badges_failed and existing is None:
+                    merged_badges[key] = badge
+                elif plat == "leetcode":
+                    if badge.get("id") == "lc_badge" and lc_contest_failed and existing is None:
+                        merged_badges[key] = badge
+                    elif badge.get("id") != "lc_badge" and lc_badges_failed:
+                        if existing is None or (existing.get("id") == "lc_badge" and not existing.get("icon") and badge.get("icon")):
+                            merged_badges[key] = badge
+            new_badges_detail = list(merged_badges.values())
         elif not new_badges_detail and old_badges_detail:
             new_badges_detail = old_badges_detail
+        else:
+            new_badges_detail = list(merged_badges.values())
             
     snapshot["topic_stats"] = new_topic_stats
     snapshot["badges_detail"] = new_badges_detail
@@ -410,7 +431,7 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     prev_max_streak = yesterday_snap.get("max_streak", 0) if yesterday_snap else 0
     prev_total = yesterday_total
 
-    if days_since_snap == 1:
+    def _coded_on_yesterday_snap() -> bool:
         day_before_gap = None
         if day_before_snap and day_before_snap.get("snapshot_date") and yesterday_snap and yesterday_snap.get("snapshot_date"):
             try:
@@ -419,16 +440,16 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
                 day_before_gap = (last_date - db_date).days
             except Exception:
                 day_before_gap = None
-        if not day_before_snap or day_before_snap.get("is_baseline") or (day_before_gap is not None and day_before_gap > 1):
+        if not day_before_snap or day_before_snap.get("is_baseline") or (day_before_gap is not None and day_before_gap > 2):
             # Do not compare against an auto-seeded 1st-of-month baseline or distant prior snapshot
-            coded_yesterday = yesterday_snap.get("current_streak", 0) > 0
-        else:
-            day_before_total = calculate_total_activity(day_before_snap)
-            coded_yesterday = yesterday_total > day_before_total
-        base_streak = yesterday_snap.get("current_streak", 0) if coded_yesterday else 0
+            return (yesterday_snap.get("current_streak") or 0) > 0
+        return yesterday_total > calculate_total_activity(day_before_snap)
+
+    if days_since_snap == 1:
+        base_streak = (yesterday_snap.get("current_streak") or 0) if _coded_on_yesterday_snap() else 0
     elif days_since_snap == 2:
-        # Grace window for a single missed sync day: maintain current streak baseline
-        base_streak = yesterday_snap.get("current_streak", 0)
+        # Grace window for a single missed sync day: only preserve streak if member actually coded on T-2
+        base_streak = (yesterday_snap.get("current_streak") or 0) if _coded_on_yesterday_snap() else 0
     else:
         base_streak = 0
 

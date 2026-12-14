@@ -63,7 +63,7 @@ async def fetch_codeforces(session: aiohttp.ClientSession, handle: str) -> dict:
     import urllib.parse
     from .utils import clean_handle
     clean_h = clean_handle(handle)
-    encoded_handle = urllib.parse.quote(clean_h)
+    encoded_handle = urllib.parse.quote(clean_h, safe="")
     
     info_data, status_data, rating_data = await asyncio.gather(
         make_cf_request(session, f"https://codeforces.com/api/user.info?handles={encoded_handle}"),

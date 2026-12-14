@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import urllib.parse
 import requests
 from dotenv import load_dotenv
 from supabase import create_client, Client
@@ -25,7 +26,7 @@ if not SUPABASE_URL or not SUPABASE_KEY:
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def fetch_github_native_contributions(handle):
-    url = f"https://github.com/users/{handle}/contributions"
+    url = f"https://github.com/users/{urllib.parse.quote(handle, safe='')}/contributions"
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -46,6 +47,9 @@ def fetch_github_native_contributions(handle):
         html = res.text
         td_pattern = re.compile(r'<td[^>]*class="[^"]*ContributionCalendar-day[^"]*"[^>]*>')
         tds = td_pattern.findall(html)
+        if not tds:
+            print(f"No ContributionCalendar-day cells found for {handle}; treating as failed fetch.")
+            return None
         
         for td in tds:
             id_match = re.search(r'id="([^"]+)"', td)
@@ -60,8 +64,8 @@ def fetch_github_native_contributions(handle):
                     if tt_text.lower().startswith("no"):
                         count = 0
                     else:
-                        m = re.match(r"^(\d+)", tt_text)
-                        count = int(m.group(1)) if m else 0
+                        m = re.match(r"^([\d,]+)", tt_text)
+                        count = int(m.group(1).replace(",", "")) if m else 0
                     date_counts[c_date] = count
     except Exception as e:
         print(f"Error fetching native github for {handle}: {e}")
@@ -82,9 +86,16 @@ def backfill():
             break
         start += page_size
     
-    handles = [clean_handle(m["github_handle"]) for m in members if m.get("github_handle")]
-    handles = [h for h in handles if h]
-    print(f"Found {len(handles)} active members with GitHub handles.")
+    seen_handles = set()
+    handles = []
+    for m in members:
+        if not m.get("github_handle"):
+            continue
+        cleaned = clean_handle(m["github_handle"])
+        if cleaned and cleaned.lower() not in seen_handles:
+            seen_handles.add(cleaned.lower())
+            handles.append(cleaned)
+    print(f"Found {len(handles)} unique active members with GitHub handles.")
     if not handles:
         print("Skipping club_github_history upsert: no valid handles found.")
         return
@@ -99,17 +110,23 @@ def backfill():
         
     # 3. Fetch natively from Github
     failed_handles = []
+    parsed_ok_count = 0
     for handle in handles:
         counts = fetch_github_native_contributions(handle)
         if counts is None:
             failed_handles.append(handle)
             continue
+        if counts:
+            parsed_ok_count += 1
         for c_date, c_count in counts.items():
             if c_date in date_map:
                 date_map[c_date] += c_count
 
     if failed_handles:
         print(f"Aborting club_github_history upsert to preserve existing data; failed for {len(failed_handles)}/{len(handles)} handle(s): {failed_handles}")
+        sys.exit(1)
+    if parsed_ok_count == 0:
+        print("Aborting club_github_history upsert: zero handles returned valid calendar data.")
         sys.exit(1)
             
     # 4. Prepare bulk upsert

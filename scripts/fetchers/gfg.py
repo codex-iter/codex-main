@@ -31,7 +31,7 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
             "_fetch_ok": False,
         }
 
-    encoded_handle = urllib.parse.quote(clean_h)
+    encoded_handle = urllib.parse.quote(clean_h, safe="")
     BASE = f"https://gfg-stats.tashif.codes/{encoded_handle}"
 
     async with gfg_semaphore:
@@ -43,6 +43,10 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
             )
         finally:
             await asyncio.sleep(1.0)
+
+    summary_payload = summary_payload if isinstance(summary_payload, dict) else {}
+    stats_resp = stats_resp if isinstance(stats_resp, dict) else {}
+    rating_resp = rating_resp if isinstance(rating_resp, dict) else {}
 
     # 1. Summary
     summary_data = summary_payload.get("data") or {}
@@ -61,8 +65,8 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
     gfg_hard   = _safe_int(by_diff.get("hard"))
     gfg_topics = {
         item["topic"]: item["count"]
-        for item in stats_data.get("topicAnalysis", [])
-        if item.get("topic")
+        for item in (stats_data.get("topicAnalysis") or [])
+        if isinstance(item, dict) and item.get("topic")
     }
 
     # 3. Rating (may be null for non-contest users)
@@ -82,7 +86,7 @@ async def fetch_gfg(session: aiohttp.ClientSession, handle: str) -> dict:
         stats_resp
         and isinstance(stats_resp, dict)
         and not stats_resp.get("error")
-        and (isinstance(stats_data.get("byDifficulty"), dict) or "byDifficulty" in stats_data)
+        and isinstance(stats_data.get("byDifficulty"), dict)
     )
 
     result = {
