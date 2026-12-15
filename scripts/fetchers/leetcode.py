@@ -17,7 +17,7 @@ async def fetch_leetcode(session: aiohttp.ClientSession, handle: str) -> dict:
     import urllib.parse
     from .utils import clean_handle
     clean_h = clean_handle(handle)
-    encoded_handle = urllib.parse.quote(clean_h)
+    encoded_handle = urllib.parse.quote(clean_h, safe="")
     BASE = "https://leetcode-api-pied.vercel.app"
 
     query = """
@@ -109,7 +109,7 @@ async def fetch_leetcode(session: aiohttp.ClientSession, handle: str) -> dict:
     badges_ok = bool(
         badges_resp
         and isinstance(badges_resp, dict)
-        and badges_resp.get("data", {}).get("matchedUser") is not None
+        and (badges_resp.get("data") or {}).get("matchedUser") is not None
     )
 
     result = {

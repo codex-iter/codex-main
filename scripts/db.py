@@ -23,7 +23,7 @@ def get_active_members(client: Client) -> list:
     page_size = 1000
     start = 0
     while True:
-        response = client.table("members").select("*").eq("is_active", True).range(start, start + page_size - 1).execute()
+        response = client.table("members").select("*").eq("is_active", True).order("id").range(start, start + page_size - 1).execute()
         data = response.data or []
         all_members.extend(data)
         if len(data) < page_size:

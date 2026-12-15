@@ -417,3 +417,129 @@ class SnapshotSafetyTests(unittest.IsolatedAsyncioTestCase):
         mock_fetch.assert_called_once_with("octocat")
         self.assertEqual(ctx.exception.code, 1)
         mock_sb.table.return_value.upsert.assert_not_called()
+
+    async def test_preserves_hr_badges_when_hr_returns_fewer_badges_ok(self):
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "hackerrank_badges": 3,
+            "badges_detail": [
+                {"platform": "leetcode", "id": "50d", "name": "50 Days"},
+                {"platform": "hackerrank", "id": "sql", "name": "SQL"},
+            ],
+        }
+        member = {"id": "m-hr-drop", "full_name": "HR Drop", "leetcode_handle": "lc", "hackerrank_handle": "hr"}
+        lc_ok = {
+            "leetcode_total": 10, "leetcode_easy": 10, "leetcode_medium": 0, "leetcode_hard": 0,
+            "_summary_ok": True, "_contest_ok": True, "_badges_ok": True,
+            "_lc_badges_list": [{"name": "50 Days", "icon": "https://lc/icon.png"}], "_fetch_ok": True,
+        }
+        hr_dropped = {"hackerrank_badges": 0, "hr_badges_list": [], "_fetch_ok": True}
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_ok)), \
+             patch.object(main, "fetch_hackerrank", new=AsyncMock(return_value=hr_dropped)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        self.assertEqual(res["hackerrank_badges"], 3)
+        self.assertEqual({b["platform"] for b in res["badges_detail"]}, {"leetcode", "hackerrank"})
+
+    async def test_deduplicates_lc_badge_and_preserves_contest_badge(self):
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "badges_detail": [
+                {"platform": "leetcode", "id": "Knight", "name": "Knight", "icon": "https://lc/knight.png"},
+                {"platform": "leetcode", "id": "lc_badge", "name": "Guardian"},
+            ],
+        }
+        member = {"id": "m-lc-b", "full_name": "LC Badge", "leetcode_handle": "lc"}
+        lc_gql_fail = {
+            "leetcode_total": 10, "leetcode_easy": 10, "leetcode_medium": 0, "leetcode_hard": 0,
+            "_summary_ok": True, "_contest_ok": True, "_badges_ok": False,
+            "lc_badge_name": "Knight", "_lc_badges_list": [], "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_gql_fail)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        knights = [b for b in res["badges_detail"] if b["name"] == "Knight"]
+        self.assertEqual(len(knights), 1)
+        self.assertEqual(knights[0].get("icon"), "https://lc/knight.png")
+
+    async def test_preserves_lc_contest_badge_when_contest_fails(self):
+        previous = {
+            "snapshot_date": "2026-12-13",
+            "badges_detail": [{"platform": "leetcode", "id": "lc_badge", "name": "Knight"}],
+        }
+        member = {"id": "m-lc-cf", "full_name": "LC Contest Fail", "leetcode_handle": "lc"}
+        lc_contest_fail = {
+            "leetcode_total": 10, "leetcode_easy": 10, "leetcode_medium": 0, "leetcode_hard": 0,
+            "_summary_ok": True, "_contest_ok": False, "_badges_ok": True,
+            "lc_badge_name": "", "_lc_badges_list": [{"name": "50 Days", "icon": "https://lc/50.png"}], "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_contest_fail)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-14")
+
+        self.assertEqual({b["name"] for b in res["badges_detail"]}, {"Knight", "50 Days"})
+
+    async def test_null_json_fields_do_not_crash_fetchers(self):
+        from fetchers.github import fetch_github
+        from fetchers.leetcode import fetch_leetcode
+        from fetchers.gfg import fetch_gfg
+        from fetchers.hackerrank import fetch_hackerrank
+        from unittest.mock import MagicMock
+
+        with patch("fetchers.github.safe_fetch", new=AsyncMock(side_effect=[{"data": None}, {"total_count": 5, "incomplete_results": True}, {"total_count": 2}])):
+            gh = await fetch_github(MagicMock(), "alice")
+        self.assertFalse(gh["_gql_ok"])
+        self.assertFalse(gh["_prs_ok"])
+
+        with patch("fetchers.leetcode.safe_fetch", new=AsyncMock(side_effect=[{"submitStats": {}}, {}, {"data": None}])):
+            lc = await fetch_leetcode(MagicMock(), "alice")
+        self.assertFalse(lc["_badges_ok"])
+
+        with patch("fetchers.gfg.safe_fetch", new=AsyncMock(side_effect=[{"data": {"totalSolved": 10}}, {"data": {"byDifficulty": None, "topicAnalysis": None}}, {}])):
+            gfg = await fetch_gfg(MagicMock(), "alice")
+        self.assertFalse(gfg["_stats_ok"])
+
+        with patch("fetchers.hackerrank.safe_fetch", new=AsyncMock(side_effect=[{"data": {}, "badges": None}, {}])):
+            hr = await fetch_hackerrank(MagicMock(), "alice")
+        self.assertEqual(hr["hackerrank_badges"], 0)
+
+    def test_scoring_handles_partial_gfg_breakdown_and_none_activity(self):
+        import scoring
+        from fetchers.utils import clean_handle
+        partial = scoring.calculate_score({"gfg_solved": 101, "gfg_school": 1})
+        self.assertGreater(partial["dsa_score"], 12.0)
+        self.assertEqual(main.calculate_total_activity({"leetcode_total": None, "github_prs": 3}), 3)
+        self.assertEqual(clean_handle("HTTP://github.com/alice/"), "alice")
+        self.assertIn("Simple Math", main.sanitize_topic_map({"Simple Math": 4, "simple": 1}))
+
+    async def test_streak_resets_after_idle_gap_day(self):
+        day12 = {"snapshot_date": "2026-12-12", "leetcode_total": 100, "current_streak": 5, "active_days": 5, "max_streak": 5}
+        day10 = {"snapshot_date": "2026-12-10", "leetcode_total": 100, "current_streak": 5, "active_days": 5, "max_streak": 5}
+        lc_day13 = {"leetcode_total": 101, "leetcode_easy": 101, "leetcode_medium": 0, "leetcode_hard": 0, "_summary_ok": True, "_contest_ok": True, "_badges_ok": True, "_fetch_ok": True}
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_day13)), \
+             patch.object(db, "get_recent_snapshots", return_value=[day12, day10]):
+            res = await main.sync_member_async(object(), object(), {"id": "m-gap", "full_name": "Gap", "leetcode_handle": "u"}, "2026-12-13")
+
+        self.assertEqual(res["current_streak"], 1)
+
+    async def test_monotonic_guards_for_lc_and_cc_ratings_contests(self):
+        prev = {
+            "snapshot_date": "2026-12-13",
+            "leetcode_rating": 1800, "leetcode_max_rating": 2000, "leetcode_contests": 15,
+            "codechef_rating": 1500, "codechef_max_rating": 1600, "codechef_solved": 50, "codechef_contests": 10,
+        }
+        lc = {"leetcode_total": 10, "leetcode_easy": 10, "leetcode_medium": 0, "leetcode_hard": 0, "leetcode_rating": 1750, "leetcode_max_rating": 1750, "lc_contests_attended": 0, "_summary_ok": True, "_contest_ok": True, "_badges_ok": True, "_fetch_ok": True}
+        cc = {"codechef_rating": 0, "codechef_max_rating": 0, "codechef_solved": 52, "cc_contests_attended": 0, "_fetch_ok": True}
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc)), \
+             patch.object(main, "fetch_codechef", new=AsyncMock(return_value=cc)), \
+             patch.object(db, "get_recent_snapshots", return_value=[prev]):
+            res = await main.sync_member_async(object(), object(), {"id": "m-mono", "full_name": "Mono", "leetcode_handle": "lc", "codechef_handle": "cc"}, "2026-12-14")
+
+        self.assertEqual(res["leetcode_max_rating"], 2000)
+        self.assertEqual(res["leetcode_contests"], 15)
+        self.assertEqual(res["codechef_rating"], 1500)
+        self.assertEqual(res["codechef_max_rating"], 1600)
+        self.assertEqual(res["codechef_contests"], 10)
+        self.assertEqual(res["codechef_solved"], 52)

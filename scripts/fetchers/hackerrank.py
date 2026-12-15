@@ -31,7 +31,7 @@ async def fetch_hackerrank(session: aiohttp.ClientSession, handle: str) -> dict:
             "_fetch_ok": False,
         }
 
-    encoded_handle = urllib.parse.quote(clean_h)
+    encoded_handle = urllib.parse.quote(clean_h, safe="")
     BASE = f"https://hackerrank-stats.tashif.codes/{encoded_handle}"
 
     async with hr_semaphore:
@@ -43,16 +43,21 @@ async def fetch_hackerrank(session: aiohttp.ClientSession, handle: str) -> dict:
         finally:
             await asyncio.sleep(1.0)
 
+    badges_payload = badges_payload if isinstance(badges_payload, dict) else {}
+    stats_resp = stats_resp if isinstance(stats_resp, dict) else {}
+
     # 1. Badges
     badges_data = badges_payload.get("data") or {}
+    raw_badges = badges_payload.get("badges") or []
     hr_badge_count = _safe_int(
         badges_data.get("count")
         if badges_data.get("count") is not None
-        else len(badges_payload.get("badges", []))
+        else len(raw_badges)
     )
     hr_badges_list = [
         {"id": b.get("id", ""), "name": b.get("name") or b.get("displayName", "")}
-        for b in (badges_data.get("list") or badges_payload.get("badges") or [])
+        for b in (badges_data.get("list") or raw_badges)
+        if isinstance(b, dict)
     ]
 
     # 2. Topic analysis from stats

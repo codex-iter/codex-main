@@ -43,10 +43,12 @@ async def fetch_codechef(session: aiohttp.ClientSession, handle: str) -> dict:
                     async with session.get(
                         url, headers={**BROWSER_HEADERS, "Accept": "text/html"}, timeout=timeout
                     ) as response:
-                        if response.status == 429:
-                            log.warning("    HTTP 429 fetching %s (Attempt %d/3) — Retrying...", url, attempt + 1)
-                            await asyncio.sleep(retry_delay(response.headers.get("Retry-After"), attempt))
-                            continue
+                        if response.status in (429, 500, 502, 503, 504):
+                            log.warning("    HTTP %s fetching %s (Attempt %d/3) — Retrying...", response.status, url, attempt + 1)
+                            if attempt < 2:
+                                await asyncio.sleep(retry_delay(response.headers.get("Retry-After"), attempt))
+                                continue
+                            return failed_result
                         response.raise_for_status()
                         html = await response.text()
 
@@ -67,7 +69,6 @@ async def fetch_codechef(session: aiohttp.ClientSession, handle: str) -> dict:
                                 or "user-header" in html
                                 or "rating-header" in html
                                 or "rating-block-all" in html
-                                or f"/users/{clean_h.lower()}" in html.lower()
                             )
                         )
 
@@ -79,7 +80,10 @@ async def fetch_codechef(session: aiohttp.ClientSession, handle: str) -> dict:
                         log.info("    ✓ CodeChef     -> rating=%d solved=%d", metrics["codechef_rating"], metrics["codechef_solved"])
                         return metrics
                 except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-                    log.warning("    ERROR fetching %s — %s", url, exc)
+                    log.warning("    ERROR fetching %s (Attempt %d/3) — %s", url, attempt + 1, exc)
+                    if attempt < 2:
+                        await asyncio.sleep(retry_delay(None, attempt))
+                        continue
                     return failed_result
         finally:
             await asyncio.sleep(2.0)
