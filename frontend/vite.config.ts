@@ -11,7 +11,10 @@ export default defineConfig({
       dynamicRoutes: [
         '/blogs',
         '/events',
-        '/team'
+        '/projects',
+        '/team',
+        '/leaderboard',
+        '/arena',
       ],
     }),
   ],
@@ -29,11 +32,11 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('react')) {
-              return 'react-vendor'
-            }
             if (id.includes('react-router')) {
               return 'router'
+            }
+            if (id.includes('react')) {
+              return 'react-vendor'
             }
             return 'vendor'
           }

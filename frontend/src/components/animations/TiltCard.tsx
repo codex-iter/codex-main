@@ -48,7 +48,7 @@ export default function TiltCard({
   }
 
   if (prefersReduced) {
-    return <div className={className}>{children}</div>;
+    return <div className={className} onClick={onClick}>{children}</div>;
   }
 
   return (

@@ -245,7 +245,7 @@ export function ProjectCard({ project }: { project: Project }) {
                     Contributors
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {project.contributors.slice(0, 2).map((c) => {
+                    {project.contributors.slice(0, 2).map((c, idx) => {
                       const badgeContent = (
                         <div className="flex items-center gap-1.5 border border-slate-700 bg-slate-900 px-2 py-1 rounded text-xs text-white hover:bg-white hover:text-slate-950 transition-colors">
                           <Users size={12} />
@@ -253,19 +253,19 @@ export function ProjectCard({ project }: { project: Project }) {
                           {c.role && <span className="text-[10px] text-slate-300">({c.role})</span>}
                         </div>
                       );
-
-                      return c.github ? (
+                      const profileUrl = c.github || c.linkedin;
+                      return profileUrl ? (
                         <a
-                          key={c.name}
-                          href={c.github}
+                          key={`${c.name}-${idx}`}
+                          href={profileUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {badgeContent}
                         </a>
                       ) : (
-                        <div key={c.name}>{badgeContent}</div>
+                        <div key={`${c.name}-${idx}`}>{badgeContent}</div>
                       );
                     })}
 
@@ -289,7 +289,7 @@ export function ProjectCard({ project }: { project: Project }) {
                             Additional Contributors ({project.contributors.length - 2})
                           </div>
                           <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
-                            {project.contributors.slice(2).map((c) => {
+                            {project.contributors.slice(2).map((c, idx) => {
                               const badgeContent = (
                                 <div className="flex items-center gap-1.5 border border-slate-700 bg-slate-900 px-2 py-1 rounded text-xs text-white hover:bg-white hover:text-slate-950 transition-colors">
                                   <Users size={12} />
@@ -297,19 +297,19 @@ export function ProjectCard({ project }: { project: Project }) {
                                   {c.role && <span className="text-[10px] text-slate-300">({c.role})</span>}
                                 </div>
                               );
-
-                              return c.github ? (
+                              const profileUrl = c.github || c.linkedin;
+                              return profileUrl ? (
                                 <a
-                                  key={c.name}
-                                  href={c.github}
+                                  key={`${c.name}-${idx}`}
+                                  href={profileUrl}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {badgeContent}
                                 </a>
                               ) : (
-                                <div key={c.name}>{badgeContent}</div>
+                                <div key={`${c.name}-${idx}`}>{badgeContent}</div>
                               );
                             })}
                           </div>

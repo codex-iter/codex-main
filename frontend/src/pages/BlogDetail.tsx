@@ -5,6 +5,7 @@ import { urlFor } from "../sanity/image";
 import { PortableText } from "@portabletext/react";
 import { ScrollReveal } from "../components/animations/ScrollReveal";
 import SEO from "../components/SEO";
+import { safeExternalUrl } from "../lib/utils";
 
 export default function BlogDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -12,7 +13,11 @@ export default function BlogDetail() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchPost = async () => {
+      setLoading(true);
+      setPost(null);
       try {
         const query = `*[_type == "post" && slug.current == $slug][0] {
           title,
@@ -26,16 +31,19 @@ export default function BlogDetail() {
           }
         }`;
         const result = await client.fetch(query, { slug });
-        setPost(result);
+        if (!cancelled) setPost(result);
       } catch (error) {
-        console.error("Error fetching post:", error);
+        if (!cancelled) console.error("Error fetching post:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchPost();
     window.scrollTo(0, 0);
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   if (loading) {
@@ -57,12 +65,17 @@ export default function BlogDetail() {
     );
   }
 
+  const coverImageUrl = post.image?.asset?._ref ? urlFor(post.image).url() : undefined;
+  const authorImageUrl = post.author?.image?.asset?._ref
+    ? urlFor(post.author.image).url()
+    : "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix";
+
   return (
     <div className="bg-background-light min-h-screen font-display text-slate-900 pb-20">
       <SEO 
         title={`${post.title} | CODEX ITER`}
         description={post.desc}
-        image={post.image ? urlFor(post.image).url() : undefined}
+        image={coverImageUrl}
         canonical={`https://codex-iter.in/blogs/${slug}`}
         type="article"
       />
@@ -84,7 +97,7 @@ export default function BlogDetail() {
           <div className="flex items-center gap-4 mb-12 py-6 border-y-2 border-slate-900/10">
             <div className="w-12 h-12 border-2 border-slate-900 rounded-full overflow-hidden">
               <img 
-                src={post.author?.image ? urlFor(post.author.image).url() : "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix"} 
+                src={authorImageUrl} 
                 alt={post.author?.name}
                 className="w-full h-full object-cover"
               />
@@ -96,15 +109,17 @@ export default function BlogDetail() {
           </div>
         </ScrollReveal>
 
-        <ScrollReveal delay={0.1}>
-          <div className="aspect-video w-full bg-slate-200 border-4 border-slate-900 overflow-hidden mb-16 brutalist-shadow">
-            <img 
-              src={urlFor(post.image).url()} 
-              alt={post.title}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        </ScrollReveal>
+        {coverImageUrl && (
+          <ScrollReveal delay={0.1}>
+            <div className="aspect-video w-full bg-slate-200 border-4 border-slate-900 overflow-hidden mb-16 brutalist-shadow">
+              <img 
+                src={coverImageUrl} 
+                alt={post.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </ScrollReveal>
+        )}
 
         <ScrollReveal delay={0.2} className="prose prose-slate max-w-none">
           <div className="blog-content font-medium text-lg leading-relaxed text-slate-800 space-y-6">
@@ -135,11 +150,15 @@ const portableTextComponents = {
     bullet: ({children}: any) => <li>{children}</li>,
   },
   marks: {
-    link: ({children, value}: any) => (
-      <a href={value.href} className="text-primary underline font-bold" target="_blank" rel="noreferrer">
-        {children}
-      </a>
-    ),
+    link: ({children, value}: any) => {
+      const href = safeExternalUrl(value?.href, true);
+      if (!href) return <span>{children}</span>;
+      return (
+        <a href={href} className="text-primary underline font-bold" target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+      );
+    },
     strong: ({children}: any) => <strong className="font-black text-slate-900">{children}</strong>,
   },
 };

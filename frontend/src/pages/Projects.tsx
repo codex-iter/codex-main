@@ -7,7 +7,16 @@ import { ScrollReveal, StaggerContainer, StaggerItem } from "../components/anima
 import { client } from "../sanity/client";
 import { urlFor } from "../sanity/image";
 
-const CATEGORIES = ["All", "Web Development", "Artificial Intelligence", "Machine Learning", "Cybersecurity", "Open Source"];
+const CATEGORIES = [
+  "All",
+  "Web Development",
+  "Artificial Intelligence",
+  "Machine Learning",
+  "Competitive Programming",
+  "Cybersecurity",
+  "Open Source",
+  "Other",
+];
 
 export default function Projects() {
   const [activeCategory, setActiveCategory] = useState("All");

@@ -41,6 +41,10 @@ function TeamCard({ member }: { member: any }) {
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
         {/* Front face */}
+        <div
+          className="h-full"
+          style={{ backfaceVisibility: "hidden", pointerEvents: flipped ? "none" : "auto" }}
+        >
         <TiltCard
           maxTilt={12}
           liftY={10}
@@ -54,24 +58,30 @@ function TeamCard({ member }: { member: any }) {
             />
             {/* Social overlay slides up */}
             <div className="absolute bottom-0 left-0 right-0 bg-primary p-4 flex justify-center gap-6 opacity-0 translate-y-full hover:opacity-100 hover:translate-y-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0">
-              {member.socials?.map((social: any, i: number) => (
-                <motion.a
-                  key={i}
-                  href={social.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-white"
-                  initial={prefersReduced ? {} : { opacity: 0, y: 10 }}
-                  whileHover={{ scale: 1.25 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.06 }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="material-symbols-outlined">
-                    {getIcon(social.platform)}
+              {member.socials?.map((social: any, i: number) =>
+                social?.url ? (
+                  <motion.a
+                    key={i}
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-white"
+                    initial={prefersReduced ? {} : { opacity: 0, y: 10 }}
+                    whileHover={{ scale: 1.25 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.06 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="material-symbols-outlined">
+                      {getIcon(social.platform)}
+                    </span>
+                  </motion.a>
+                ) : (
+                  <span key={i} className="text-white/80 material-symbols-outlined">
+                    {getIcon(social?.platform)}
                   </span>
-                </motion.a>
-              ))}
+                )
+              )}
             </div>
           </div>
           <div className="flex justify-between items-end">
@@ -84,11 +94,12 @@ function TeamCard({ member }: { member: any }) {
             <div className="absolute bottom-4 right-4 text-[10px] font-bold text-slate-400 uppercase">Click to flip</div>
           )}
         </TiltCard>
+        </div>
 
         {/* Back face */}
         <div
           className="absolute inset-0 bg-primary text-white border-4 border-slate-900 p-8 flex flex-col justify-center items-center text-center"
-          style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+          style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)", pointerEvents: flipped ? "auto" : "none" }}
         >
           <span className="material-symbols-outlined text-6xl mb-4 text-[#00B4D8]">
             {getIcon(member.socials?.[0]?.platform)}
@@ -97,13 +108,19 @@ function TeamCard({ member }: { member: any }) {
           <p className="font-bold text-white/80 text-sm uppercase tracking-widest mb-6">{member.role}</p>
           {/* <p className="text-white/60 text-sm mb-6">Engineering excellence since Day 1.</p> */}
           <div className="flex gap-4">
-            {member.socials?.map((social: any, i: number) => (
-              <a key={i} href={social.url} target="_blank" rel="noopener noreferrer" className="border-2 border-white p-2 hover:bg-white hover:text-primary transition-colors" onClick={(e) => e.stopPropagation()}>
-                <span className="material-symbols-outlined text-sm">
-                  {getIcon(social.platform)}
+            {member.socials?.map((social: any, i: number) =>
+              social?.url ? (
+                <a key={i} href={social.url} target="_blank" rel="noopener noreferrer" className="border-2 border-white p-2 hover:bg-white hover:text-primary transition-colors" onClick={(e) => e.stopPropagation()}>
+                  <span className="material-symbols-outlined text-sm">
+                    {getIcon(social.platform)}
+                  </span>
+                </a>
+              ) : (
+                <span key={i} className="border-2 border-white/60 p-2 text-white/80 material-symbols-outlined text-sm">
+                  {getIcon(social?.platform)}
                 </span>
-              </a>
-            ))}
+              )
+            )}
           </div>
         </div>
       </motion.div>
@@ -127,11 +144,11 @@ export default function Team() {
   Member: 5,
 };
 
-  const filteredMembers =
-  (activeFilter === 'All'
-    ? dynamicMembers
-    : dynamicMembers.filter(m => m.department === activeFilter)
-  ).sort(
+  const filteredMembers = [
+    ...(activeFilter === 'All'
+      ? dynamicMembers
+      : dynamicMembers.filter(m => m.department === activeFilter))
+  ].sort(
     (a, b) =>
       (roleOrder[a.department] || 99) -
       (roleOrder[b.department] || 99)

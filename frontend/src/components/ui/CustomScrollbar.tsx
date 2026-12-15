@@ -17,8 +17,11 @@ export function CustomScrollbar() {
 
     if (maxScroll <= 0) {
       thumbRef.current.style.opacity = "0";
+      if (trackRef.current) trackRef.current.style.pointerEvents = "none";
       return;
     }
+
+    if (trackRef.current) trackRef.current.style.pointerEvents = "auto";
 
     // Dynamic height: thin and a little long (min 60px, max 120px)
     const heightRatio = clientHeight / scrollHeight;
@@ -48,10 +51,14 @@ export function CustomScrollbar() {
     updatePosition();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    observer?.observe(document.documentElement);
+    if (document.body) observer?.observe(document.body);
 
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      observer?.disconnect();
       if (rafId.current !== null) cancelAnimationFrame(rafId.current);
     };
   }, []);
