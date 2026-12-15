@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './HoloCard.css';
 
 export interface HoloCardProps {
@@ -47,14 +47,43 @@ export default function HoloCard({
   const rotorRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<HTMLSpanElement>(null);
 
-  const [imgSrc, setImgSrc] = useState<string | undefined>(image || fallbackImage);
+  type ImgStage = 'primary' | 'fallback' | 'dicebear' | 'failed';
+  const dicebearUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(alt || 'codex')}&backgroundColor=0f172a&textColor=ffffff`;
+
+  const getInitialStage = (): ImgStage => (image ? 'primary' : fallbackImage ? 'fallback' : 'dicebear');
+  const [imgStage, setImgStage] = useState<ImgStage>(getInitialStage);
+  const imgSrc =
+    imgStage === 'primary'
+      ? image
+      : imgStage === 'fallback'
+      ? fallbackImage
+      : imgStage === 'dicebear'
+      ? dicebearUrl
+      : undefined;
+
+  const isDicebearUrl = (u?: string) => Boolean(u && u.includes("api.dicebear.com/"));
+
+  const advanceImgStage = useCallback(() => {
+    setImgStage((prev) => {
+      if (prev === 'primary') {
+        if (fallbackImage && fallbackImage !== image) return 'fallback';
+        return !isDicebearUrl(image) && image !== dicebearUrl ? 'dicebear' : 'failed';
+      }
+      if (prev === 'fallback') {
+        return !isDicebearUrl(image) && !isDicebearUrl(fallbackImage) && fallbackImage !== dicebearUrl
+          ? 'dicebear'
+          : 'failed';
+      }
+      return 'failed';
+    });
+  }, [fallbackImage, image, dicebearUrl]);
   const [ratio, setRatio] = useState<number>(aspectRatio || 0.64);
 
   const pointerRef = useRef({ x: 0.5, y: 0.5, inside: false });
   const wakeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    setImgSrc(image || fallbackImage);
+    setImgStage(image ? 'primary' : fallbackImage ? 'fallback' : 'dicebear');
   }, [image, fallbackImage]);
 
   useEffect(() => {
@@ -75,19 +104,13 @@ export default function HoloCard({
       }
     };
     img.onerror = () => {
-      if (!active) return;
-      if (fallbackImage && imgSrc !== fallbackImage) {
-        setImgSrc(fallbackImage);
-      } else {
-        const seed = encodeURIComponent(alt || 'codex');
-        setImgSrc(`https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=0f172a&textColor=ffffff`);
-      }
+      // Stage transitions are driven by the visible <img> element to prevent double-advancing.
     };
     img.src = imgSrc;
     return () => {
       active = false;
     };
-  }, [imgSrc, fallbackImage, aspectRatio, alt]);
+  }, [imgSrc, aspectRatio]);
 
   // 3D Perspective tilt & hover physics
   useEffect(() => {
@@ -233,14 +256,7 @@ export default function HoloCard({
               src={imgSrc}
               alt={alt || ''}
               draggable={false}
-              onError={() => {
-                if (fallbackImage && imgSrc !== fallbackImage) {
-                  setImgSrc(fallbackImage);
-                } else {
-                  const seed = encodeURIComponent(alt || 'codex');
-                  setImgSrc(`https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=0f172a&textColor=ffffff`);
-                }
-              }}
+              onError={advanceImgStage}
             />
           ) : null}
           {children && (

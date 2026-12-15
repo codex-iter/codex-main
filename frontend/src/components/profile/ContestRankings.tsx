@@ -14,7 +14,7 @@ export function ContestRankings({ stats }: { stats: MemberSnapshot }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="border-4 border-slate-900 p-5 flex flex-col items-center justify-center text-center brutalist-shadow-sm hover:-translate-y-1 transition-transform bg-white">
             <span className="text-sm font-black uppercase tracking-widest text-slate-500 mb-2">LeetCode</span>
-            <span className={`font-black leading-none ${stats.leetcode_rating ? 'text-6xl text-slate-900' : 'text-5xl text-slate-400'}`}>
+            <span className={`font-black leading-none ${stats.leetcode_rating ? 'text-4xl lg:text-6xl text-slate-900' : 'text-2xl lg:text-4xl text-slate-400'}`}>
               {stats.leetcode_rating || "UNRATED"}
             </span>
             {stats.leetcode_max_rating > 0 && (
@@ -29,7 +29,7 @@ export function ContestRankings({ stats }: { stats: MemberSnapshot }) {
           </div>
           <div className="border-4 border-slate-900 p-5 flex flex-col items-center justify-center text-center brutalist-shadow-sm hover:-translate-y-1 transition-transform bg-white">
             <span className="text-sm font-black uppercase tracking-widest text-slate-500 mb-2">CodeChef</span>
-            <span className={`font-black leading-none ${stats.codechef_rating ? 'text-6xl text-slate-900' : 'text-5xl text-slate-400'}`}>
+            <span className={`font-black leading-none ${stats.codechef_rating ? 'text-4xl lg:text-6xl text-slate-900' : 'text-2xl lg:text-4xl text-slate-400'}`}>
               {stats.codechef_rating || "UNRATED"}
             </span>
             {stats.codechef_max_rating > 0 && (
@@ -44,7 +44,7 @@ export function ContestRankings({ stats }: { stats: MemberSnapshot }) {
           </div>
           <div className="border-4 border-slate-900 p-5 flex flex-col items-center justify-center text-center brutalist-shadow-sm hover:-translate-y-1 transition-transform bg-white">
             <span className="text-sm font-black uppercase tracking-widest text-slate-500 mb-2">Codeforces</span>
-            <span className={`font-black leading-none ${stats.codeforces_rating ? 'text-6xl text-slate-900' : 'text-5xl text-slate-400'}`}>
+            <span className={`font-black leading-none ${stats.codeforces_rating ? 'text-4xl lg:text-6xl text-slate-900' : 'text-2xl lg:text-4xl text-slate-400'}`}>
               {stats.codeforces_rating || "UNRATED"}
             </span>
             {stats.codeforces_max_rating > 0 && (

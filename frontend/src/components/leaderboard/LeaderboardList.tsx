@@ -17,7 +17,8 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
   if (members.length === 0) return null;
 
   const totalPages = Math.ceil(members.length / itemsPerPage);
-  const currentMembers = members.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const currentMembers = members.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
@@ -48,7 +49,11 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
       {/* Rows */}
       <div className="space-y-3 sm:space-y-4">
         {currentMembers.map((member, idx) => {
-          const profileHref = member.handle ? `/profile/${member.handle}` : "#";
+          const profileHref = member.handle
+            ? `/profile/${member.handle}`
+            : member.member_id
+            ? `/profile/${member.member_id}`
+            : "#";
           const displayMetric = isDev ? member.total_contributions : member.total_solved;
           const displayScore = sortMode === 'DSA' ? member.dsa_score : isDev ? member.dev_score : member.total_score;
           
@@ -155,9 +160,9 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
             type="button"
             onClick={(e) => {
               e.preventDefault();
-              handlePageChange(Math.max(1, currentPage - 1));
+              handlePageChange(Math.max(1, safePage - 1));
             }}
-            disabled={currentPage === 1}
+            disabled={safePage === 1}
             className="px-3 sm:px-4 py-2 bg-white border-2 border-slate-900 text-slate-900 font-black uppercase tracking-widest text-[10px] sm:text-xs hover:bg-[#FACC15] hover:shadow-[4px_4px_0px_0px_#0f172a] hover:-translate-y-1 active:translate-y-0 active:shadow-none disabled:opacity-50 disabled:pointer-events-none transition-all cursor-pointer"
           >
             Prev
@@ -173,7 +178,7 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
                   handlePageChange(i + 1);
                 }}
                 className={`flex-shrink-0 w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center border-2 border-slate-900 font-black text-xs sm:text-sm cursor-pointer transition-all ${
-                  currentPage === i + 1 
+                  safePage === i + 1 
                     ? 'bg-[#0707f2] text-white shadow-[2px_2px_0px_0px_#0f172a] sm:shadow-[4px_4px_0px_0px_#0f172a] -translate-y-0.5' 
                     : 'bg-white text-slate-900 hover:bg-[#FACC15] hover:shadow-[2px_2px_0px_0px_#0f172a] sm:hover:shadow-[4px_4px_0px_0px_#0f172a] hover:-translate-y-0.5'
                 }`}
@@ -187,9 +192,9 @@ export default function LeaderboardList({ members, sortMode = 'GLOBAL' }: Leader
             type="button"
             onClick={(e) => {
               e.preventDefault();
-              handlePageChange(Math.min(totalPages, currentPage + 1));
+              handlePageChange(Math.min(totalPages, safePage + 1));
             }}
-            disabled={currentPage === totalPages}
+            disabled={safePage === totalPages}
             className="px-3 sm:px-4 py-2 bg-white border-2 border-slate-900 text-slate-900 font-black uppercase tracking-widest text-[10px] sm:text-xs hover:bg-[#FACC15] hover:shadow-[4px_4px_0px_0px_#0f172a] hover:-translate-y-1 active:translate-y-0 active:shadow-none disabled:opacity-50 disabled:pointer-events-none transition-all cursor-pointer"
           >
             Next

@@ -74,7 +74,11 @@ export default function LeaderboardPodium({ members, sortMode = 'GLOBAL' }: Lead
 
         const config = cuboidConfig[rank as 1 | 2 | 3];
         const isRank1 = rank === 1;
-        const profileHref = member.handle ? `/profile/${member.handle}` : "#";
+        const profileHref = member.handle
+          ? `/profile/${member.handle}`
+          : member.member_id
+          ? `/profile/${member.member_id}`
+          : "#";
 
         const displayScore = sortMode === 'DSA' ? member.dsa_score : sortMode === 'DEV' ? member.dev_score : member.total_score;
         const displayMetric = sortMode === 'DEV' ? member.total_contributions : member.total_solved;

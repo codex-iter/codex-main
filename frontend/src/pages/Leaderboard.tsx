@@ -121,7 +121,7 @@ export default function Leaderboard() {
         </ScrollReveal>
 
         {/* ── Leaderboard Table ── */}
-        <LeaderboardTable members={members} loading={loading} error={error} isSearchActive={searchQuery.length > 0} sortMode={sortMode} />
+        <LeaderboardTable members={members} loading={loading} error={error} isSearchActive={searchQuery.trim().length > 0} sortMode={sortMode} />
 
         {/* ── Footer note ── */}
         {!loading && !error && members.length > 0 && (
