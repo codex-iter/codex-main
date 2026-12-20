@@ -213,6 +213,7 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
             const cc = clean(profile.codechef_handle);
             const gh = clean(profile.github_handle);
             const hr = clean(profile.hackerrank_handle);
+            const tuf = clean(profile.tuf_handle);
             return (
               <>
           {(Boolean(profile.leetcode_handle) || (stats.leetcode_total || 0) > 0) && (
@@ -258,6 +259,15 @@ export function PlatformOverview({ profile, stats }: PlatformOverviewProps) {
           {(Boolean(profile.hackerrank_handle) || (stats.hackerrank_badges || 0) > 0) && (
             <PlatformCard platform="HackerRank" href={hr ? `https://www.hackerrank.com/profile/${hr}` : null}>
               <StatRow label="Badges" value={stats.hackerrank_badges || 0} />
+            </PlatformCard>
+          )}
+
+          {(Boolean(profile.tuf_handle) || (stats.tuf_solved || 0) > 0) && (
+            <PlatformCard platform="takeUforward" href={tuf ? `https://takeuforward.org/profile/${tuf}` : null}>
+              <StatRow label="Total Solved" value={stats.tuf_solved || 0} />
+              <StatRow label="Basic" value={stats.tuf_easy || 0} />
+              <StatRow label="Core" value={stats.tuf_medium || 0} />
+              <StatRow label="Pro" value={stats.tuf_hard || 0} />
             </PlatformCard>
           )}
               </>

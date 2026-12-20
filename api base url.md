@@ -4,4 +4,4 @@
 * **CodeChef:** `[https://www.codechef.com/users/{handle}](https://www.codechef.com/users/{handle})`
 * **GeeksforGeeks:** `[https://gfg-stats.tashif.codes](https://gfg-stats.tashif.codes)`
 * **HackerRank:** `[https://hackerrank-stats.tashif.codes](https://hackerrank-stats.tashif.codes)`
-* **TUF:**`[https://tuf-stats.tashif.codes](https://tuf-stats.tashif.codes)`
+* **TUF:** `[https://takeuforward.org/profile/{handle}](https://takeuforward.org/profile/{handle})`
