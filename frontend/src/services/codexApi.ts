@@ -304,6 +304,10 @@ export interface MemberSnapshot {
   codechef_rating: number;
   codechef_max_rating: number;
   codechef_solved: number;
+  tuf_solved?: number;
+  tuf_easy?: number;
+  tuf_medium?: number;
+  tuf_hard?: number;
   leetcode_rating: number;
   leetcode_max_rating: number;
   gfg_solved: number;
@@ -328,11 +332,17 @@ export interface MemberProfile {
   codechef_handle: string | null;
   gfg_handle: string | null;
   hackerrank_handle: string | null;
+  tuf_handle?: string | null;
   bio: string | null;
   linkedin_url: string | null;
   github_url: string | null;
   portfolio_url: string | null;
   snapshot: MemberSnapshot | null;
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return err.code === "42703" || /column .* does not exist/i.test(err.message ?? "");
 }
 
 /**
@@ -345,38 +355,70 @@ export async function getMemberProfile(handle: string): Promise<MemberProfile | 
     ? ["id", "github_handle", "roll_number"]
     : ["github_handle", "roll_number"];
 
+  const baseMemberFields =
+    "id, full_name, roll_number, avatar_url, github_handle, leetcode_handle, codeforces_handle, codechef_handle, gfg_handle, hackerrank_handle, bio, linkedin_url, github_url, portfolio_url";
+  const tufMemberFields = `${baseMemberFields}, tuf_handle`;
+
+  const baseSnapshotFields = `snapshot_date, total_score, dsa_score, dev_score, active_days, current_streak, max_streak,
+         leetcode_easy, leetcode_medium, leetcode_hard, leetcode_total,
+         leetcode_rating, leetcode_max_rating,
+         gfg_school, gfg_basic, gfg_easy, gfg_medium, gfg_hard, gfg_solved, gfg_score,
+         github_contributions, raw_github_commits, valid_github_commits, github_prs, github_issues, codeforces_rating, codeforces_max_rating, codeforces_solved,
+         codechef_rating, codechef_max_rating, codechef_solved,
+         hackerrank_badges, contests_attended, leetcode_contests, codeforces_contests, codechef_contests, topic_stats, badges_detail`;
+  const tufSnapshotFields = `${baseSnapshotFields}, tuf_solved, tuf_easy, tuf_medium, tuf_hard`;
+
+  type MemberRow = Omit<MemberProfile, "snapshot">;
+
   for (const field of searchFields) {
-    const { data: members, error } = await supabase
+    const firstMemberRes = await supabase
       .from("members")
-      .select(
-        "id, full_name, roll_number, avatar_url, github_handle, leetcode_handle, codeforces_handle, codechef_handle, gfg_handle, hackerrank_handle, bio, linkedin_url, github_url, portfolio_url"
-      )
+      .select(tufMemberFields)
       .eq(field, handle)
       .limit(1);
+
+    let memberRows = firstMemberRes.data as unknown as MemberRow[] | null;
+    let error = firstMemberRes.error;
+
+    if (isMissingColumnError(error)) {
+      const fallbackRes = await supabase
+        .from("members")
+        .select(baseMemberFields)
+        .eq(field, handle)
+        .limit(1);
+      memberRows = fallbackRes.data as unknown as MemberRow[] | null;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       console.error("[codexApi] getMemberProfile error:", error.message);
       throw new Error(error.message);
     }
 
-    if (!members || members.length === 0) continue;
+    if (!memberRows || memberRows.length === 0) continue;
 
-    const member = members[0] as Omit<MemberProfile, "snapshot">;
+    const member = memberRows[0];
 
-    const { data: snapshots, error: snapshotsError } = await supabase
+    const firstSnapRes = await supabase
       .from("activity_snapshots")
-      .select(
-        `snapshot_date, total_score, dsa_score, dev_score, active_days, current_streak, max_streak,
-         leetcode_easy, leetcode_medium, leetcode_hard, leetcode_total,
-         leetcode_rating, leetcode_max_rating,
-         gfg_school, gfg_basic, gfg_easy, gfg_medium, gfg_hard, gfg_solved, gfg_score,
-         github_contributions, raw_github_commits, valid_github_commits, github_prs, github_issues, codeforces_rating, codeforces_max_rating, codeforces_solved,
-         codechef_rating, codechef_max_rating, codechef_solved,
-         hackerrank_badges, contests_attended, leetcode_contests, codeforces_contests, codechef_contests, topic_stats, badges_detail`
-      )
+      .select(tufSnapshotFields)
       .eq("member_id", member.id)
       .order("snapshot_date", { ascending: false })
       .limit(1);
+
+    let snapshotRows = firstSnapRes.data as unknown as MemberSnapshot[] | null;
+    let snapshotsError = firstSnapRes.error;
+
+    if (isMissingColumnError(snapshotsError)) {
+      const fallbackSnapRes = await supabase
+        .from("activity_snapshots")
+        .select(baseSnapshotFields)
+        .eq("member_id", member.id)
+        .order("snapshot_date", { ascending: false })
+        .limit(1);
+      snapshotRows = fallbackSnapRes.data as unknown as MemberSnapshot[] | null;
+      snapshotsError = fallbackSnapRes.error;
+    }
 
     if (snapshotsError) {
       console.error("[codexApi] getMemberProfile snapshot error:", snapshotsError.message);
@@ -385,10 +427,7 @@ export async function getMemberProfile(handle: string): Promise<MemberProfile | 
 
     return {
       ...member,
-      snapshot:
-        snapshots && snapshots.length > 0
-          ? (snapshots[0] as MemberProfile["snapshot"])
-          : null,
+      snapshot: snapshotRows && snapshotRows.length > 0 ? snapshotRows[0] : null,
     };
   }
 

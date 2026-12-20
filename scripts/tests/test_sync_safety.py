@@ -543,3 +543,155 @@ class SnapshotSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["codechef_max_rating"], 1600)
         self.assertEqual(res["codechef_contests"], 10)
         self.assertEqual(res["codechef_solved"], 52)
+
+    async def test_tuf_fetcher_parses_and_handles_invalid_inputs(self):
+        import json
+        from fetchers.tuf import _profile_metrics, fetch_tuf
+
+        rsc_inner = json.dumps({
+            "dsaProgress": {
+                "byPlatform": {
+                    "TUF": {
+                        "solved": 206,
+                        "categories": [
+                            {"label": "Basic", "solved": 68},
+                            {"label": "Core", "solved": 131},
+                            {"label": "Pro", "solved": 7},
+                        ],
+                    }
+                }
+            }
+        })
+        rsc_html = f"<html><script>self.__next_f.push({json.dumps([1, rsc_inner])})</script></html>"
+        self.assertEqual(
+            _profile_metrics(rsc_html),
+            {"tuf_solved": 206, "tuf_easy": 68, "tuf_medium": 131, "tuf_hard": 7},
+        )
+
+        dom_html = '''
+        <span class="Profile-module__X__dsaChartSolved">206</span>
+        <span class="Profile-module__X__dsaLegendLabel">Basic</span><span class="Profile-module__X__dsaLegendSolved">68</span>
+        <span class="Profile-module__X__dsaLegendLabel">Core</span><span class="Profile-module__X__dsaLegendSolved">131</span>
+        <span class="Profile-module__X__dsaLegendLabel">Pro</span><span class="Profile-module__X__dsaLegendSolved">7</span>
+        '''
+        self.assertEqual(
+            _profile_metrics(dom_html),
+            {"tuf_solved": 206, "tuf_easy": 68, "tuf_medium": 131, "tuf_hard": 7},
+        )
+        self.assertIsNone(_profile_metrics("<html>Just a moment...</html>"))
+
+        class _Resp:
+            def __init__(self, status, text, url="https://takeuforward.org/profile/abhishekraj28"):
+                self.status = status
+                self._text = text
+                self.url = url
+                self.headers = {}
+
+            def raise_for_status(self):
+                if self.status >= 400:
+                    raise RuntimeError(f"HTTP {self.status}")
+
+            async def text(self, **_kwargs):
+                return self._text
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        class _Session:
+            def __init__(self, resp):
+                self._resp = resp
+
+            def get(self, *args, **kwargs):
+                return self._resp
+
+        with patch("fetchers.tuf.asyncio.sleep", new=AsyncMock()):
+            ok_res = await fetch_tuf(_Session(_Resp(200, rsc_html)), "https://takeuforward.org/plus/profile/abhishekraj28")
+            self.assertTrue(ok_res["_fetch_ok"])
+            self.assertEqual((ok_res["tuf_solved"], ok_res["tuf_easy"], ok_res["tuf_medium"], ok_res["tuf_hard"]), (206, 68, 131, 7))
+
+            not_found = await fetch_tuf(_Session(_Resp(404, "Page Not Found | takeUforward")), "missing_user")
+            self.assertFalse(not_found["_fetch_ok"])
+            self.assertEqual(not_found["tuf_solved"], 0)
+
+            forbidden = await fetch_tuf(_Session(_Resp(403, "Forbidden")), "forbidden_user")
+            self.assertFalse(forbidden["_fetch_ok"])
+
+            login_redirect = await fetch_tuf(_Session(_Resp(200, "<html>Login</html>", url="https://takeuforward.org/login")), "redirected")
+            self.assertFalse(login_redirect["_fetch_ok"])
+
+            cf_blocked = await fetch_tuf(_Session(_Resp(200, "<title>Just a moment...</title>")), "blocked_user")
+            self.assertFalse(cf_blocked["_fetch_ok"])
+
+        class _RetrySession:
+            def __init__(self, responses):
+                self._responses = list(responses)
+                self.calls = 0
+
+            def get(self, *args, **kwargs):
+                resp = self._responses[self.calls]
+                self.calls += 1
+                return resp
+
+        retry_sess = _RetrySession([_Resp(429, "Too many requests"), _Resp(200, rsc_html)])
+        with patch("fetchers.tuf.asyncio.sleep", new=AsyncMock()):
+            retried = await fetch_tuf(retry_sess, "abhishekraj28")
+        self.assertTrue(retried["_fetch_ok"])
+        self.assertEqual(retry_sess.calls, 2)
+        self.assertEqual(retried["tuf_solved"], 206)
+
+        invalid_handle = await fetch_tuf(object(), "bad handle")
+        self.assertFalse(invalid_handle["_fetch_ok"])
+
+    async def test_tuf_stored_for_profile_only_and_excluded_from_scoring_and_streaks(self):
+        tuf_payload = {"tuf_solved": 150, "tuf_easy": 50, "tuf_medium": 75, "tuf_hard": 25, "_fetch_ok": True}
+        with patch.object(main, "fetch_tuf", new=AsyncMock(return_value=tuf_payload)), \
+             patch.object(db, "get_recent_snapshots", return_value=[]):
+            res = await main.sync_member_async(
+                object(),
+                object(),
+                {"id": "m-tuf", "full_name": "TUF Only", "tuf_handle": "striver_79"},
+                "2026-12-20",
+            )
+
+        self.assertEqual(res["tuf_solved"], 150)
+        self.assertEqual(res["tuf_easy"], 50)
+        self.assertEqual(res["tuf_medium"], 75)
+        self.assertEqual(res["tuf_hard"], 25)
+        # Excluded from scoring, streaks, active days, and activity calculations
+        self.assertEqual(res["dsa_score"], 0.0)
+        self.assertEqual(res["dev_score"], 0.0)
+        self.assertEqual(res["total_score"], 0.0)
+        self.assertEqual(res["current_streak"], 0)
+        self.assertEqual(res["active_days"], 0)
+        self.assertEqual(main.calculate_total_activity(res), 0)
+
+        # Failed subsequent TUF fetch preserves yesterday's TUF snapshot monotonically
+        failed_tuf = {"tuf_solved": 0, "tuf_easy": 0, "tuf_medium": 0, "tuf_hard": 0, "_fetch_ok": False}
+        with patch.object(main, "fetch_tuf", new=AsyncMock(return_value=failed_tuf)), \
+             patch.object(db, "get_recent_snapshots", return_value=[res]):
+            res2 = await main.sync_member_async(
+                object(),
+                object(),
+                {"id": "m-tuf", "full_name": "TUF Only", "tuf_handle": "striver_79"},
+                "2026-12-21",
+            )
+        self.assertEqual(res2["tuf_solved"], 150)
+        self.assertEqual(res2["tuf_easy"], 50)
+
+        # Partial breakdown wipe (total increased, but Easy/Medium/Hard came back 0/0/0) preserves breakdown
+        partial_tuf = {"tuf_solved": 152, "tuf_easy": 0, "tuf_medium": 0, "tuf_hard": 0, "_fetch_ok": True}
+        with patch.object(main, "fetch_tuf", new=AsyncMock(return_value=partial_tuf)), \
+             patch.object(db, "get_recent_snapshots", return_value=[res]):
+            res3 = await main.sync_member_async(
+                object(),
+                object(),
+                {"id": "m-tuf", "full_name": "TUF Only", "tuf_handle": "striver_79"},
+                "2026-12-22",
+            )
+        self.assertEqual(res3["tuf_solved"], 152)
+        self.assertEqual(res3["tuf_easy"], 50)
+        self.assertEqual(res3["tuf_medium"], 75)
+        self.assertEqual(res3["tuf_hard"], 25)

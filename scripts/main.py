@@ -14,6 +14,7 @@ from fetchers import (
     fetch_codechef,
     fetch_gfg,
     fetch_hackerrank,
+    fetch_tuf,
 )
 from fetchers.utils import REQUEST_TIMEOUT
 
@@ -137,16 +138,18 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     cc_handle  = clean_handle(member.get("codechef_handle"))
     gfg_handle = clean_handle(member.get("gfg_handle"))
     hr_handle  = clean_handle(member.get("hackerrank_handle"))
+    tuf_handle = clean_handle(member.get("tuf_handle"))
 
     async def _noop() -> dict: return {}
 
-    gh_data, cf_data, lc_data, cc_data, gfg_data, hr_data = await asyncio.gather(
+    gh_data, cf_data, lc_data, cc_data, gfg_data, hr_data, tuf_data = await asyncio.gather(
         fetch_github(session, gh_handle) if gh_handle else _noop(),
         fetch_codeforces(session, cf_handle) if cf_handle else _noop(),
         fetch_leetcode(session, lc_handle) if lc_handle else _noop(),
         fetch_codechef(session, cc_handle) if cc_handle else _noop(),
         fetch_gfg(session, gfg_handle) if gfg_handle else _noop(),
         fetch_hackerrank(session, hr_handle) if hr_handle else _noop(),
+        fetch_tuf(session, tuf_handle) if tuf_handle else _noop(),
         return_exceptions=False,
     )
 
@@ -349,6 +352,38 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             snapshot["hackerrank_badges"] = hr_badges
             _hr_badges_list = hr_data.get("hr_badges_list", [])
             _hr_topics = hr_data.get("hr_topics", {})
+
+    # Standalone TUF metrics (profile display only; excluded from scoring, streaks, Leaderboard, and Arena)
+    if tuf_handle and tuf_data:
+        tuf_solved = tuf_data.get("tuf_solved", 0)
+        tuf_easy = tuf_data.get("tuf_easy", 0)
+        tuf_medium = tuf_data.get("tuf_medium", 0)
+        tuf_hard = tuf_data.get("tuf_hard", 0)
+
+        if yesterday_snap and (not tuf_data.get("_fetch_ok") or tuf_solved < (yesterday_snap.get("tuf_solved") or 0)):
+            snapshot.update({
+                "tuf_solved": yesterday_snap.get("tuf_solved") or 0,
+                "tuf_easy": yesterday_snap.get("tuf_easy") or 0,
+                "tuf_medium": yesterday_snap.get("tuf_medium") or 0,
+                "tuf_hard": yesterday_snap.get("tuf_hard") or 0,
+            })
+        else:
+            prev_diff_sum = (
+                (yesterday_snap.get("tuf_easy") or 0)
+                + (yesterday_snap.get("tuf_medium") or 0)
+                + (yesterday_snap.get("tuf_hard") or 0)
+            ) if yesterday_snap else 0
+            if yesterday_snap and (tuf_easy + tuf_medium + tuf_hard == 0) and prev_diff_sum > 0:
+                tuf_easy = yesterday_snap.get("tuf_easy") or 0
+                tuf_medium = yesterday_snap.get("tuf_medium") or 0
+                tuf_hard = yesterday_snap.get("tuf_hard") or 0
+
+            snapshot.update({
+                "tuf_solved": tuf_solved,
+                "tuf_easy": tuf_easy,
+                "tuf_medium": tuf_medium,
+                "tuf_hard": tuf_hard,
+            })
 
     snapshot["contests_attended"] = _cf_contests + _lc_contests + _cc_contests
     
