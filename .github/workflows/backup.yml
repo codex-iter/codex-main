@@ -7,10 +7,6 @@ on:
   # Allows manual trigger from the GitHub Actions UI for on-demand backups or testing
   workflow_dispatch:
 
-concurrency:
-  group: daily-db-backup
-  cancel-in-progress: false
-
 jobs:
   backup:
     name: Dump, Compress, Encrypt & Upload Backup
