@@ -9,7 +9,7 @@ The workflow [`.github/workflows/backup.yml`](../.github/workflows/backup.yml) r
 ## Part 1: One-Time Setup (What You Need to Do)
 
 ### Step 1: Generate Your `age` Keypair Locally
-On macOS (or Linux / Windows via `winget install FiloSottile.age`):
+On macOS (or Linux / Windows via `winget install FiloSottile.age` — use **`age >= 1.3.0`** if your key starts with `age1pq1...`):
 
 ```bash
 brew install age
