@@ -1,0 +1,120 @@
+name: Daily Encrypted Database Backup
+
+on:
+  schedule:
+    # Runs daily at 00:30 UTC (06:00 AM IST), 30 minutes after the midnight stats sync
+    - cron: "30 0 * * *"
+  # Allows manual trigger from the GitHub Actions UI for on-demand backups or testing
+  workflow_dispatch:
+
+jobs:
+  backup:
+    name: Dump, Compress, Encrypt & Upload Backup
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate Backup Secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::Missing secret SUPABASE_DB_URL (Supabase Session Pooler Postgres URI)."
+            exit 1
+          fi
+          if [[ "$SUPABASE_DB_URL" == *":6543/"* ]]; then
+            echo "::error::SUPABASE_DB_URL uses port 6543 (Transaction Pooler). pg_dump requires the Session Pooler URI on port 5432."
+            exit 1
+          fi
+          if [ -z "${BACKUP_AGE_PUBLIC_KEY:-}" ]; then
+            echo "::error::Missing secret BACKUP_AGE_PUBLIC_KEY."
+            exit 1
+          fi
+          if [[ "$BACKUP_AGE_PUBLIC_KEY" == AGE-SECRET-KEY-* ]]; then
+            echo "::error::Private key detected in BACKUP_AGE_PUBLIC_KEY. Never upload your private key; only use the public key (age1...)."
+            exit 1
+          fi
+          if [[ ! "$BACKUP_AGE_PUBLIC_KEY" =~ ^age1[0-9a-z]{20,}$ ]]; then
+            echo "::error::BACKUP_AGE_PUBLIC_KEY must be a valid age public key starting with 'age1'."
+            exit 1
+          fi
+
+      - name: Install age (v1.4.0+) & Matching PostgreSQL Client
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl postgresql-client postgresql-common ca-certificates
+
+          # Install official age v1.4.0 binary (Ubuntu apt ships v1.1.1 which lacks native age1pq1... post-quantum support)
+          AGE_VERSION="v1.4.0"
+          curl -fsSL "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz" -o /tmp/age.tar.gz
+          tar -xzf /tmp/age.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/age/age /tmp/age/age-keygen /usr/local/bin/
+          rm -rf /tmp/age /tmp/age.tar.gz
+
+          SERVER_VER=$(psql "$SUPABASE_DB_URL" -Atc "SHOW server_version_num;")
+          SERVER_MAJOR=$((SERVER_VER / 10000))
+          CLIENT_MAJOR=$(pg_dump --version | sed -E 's/.* ([0-9]+)(\.[0-9]+)?.*/\1/')
+          echo "PostgreSQL server major version: $SERVER_MAJOR | Default pg_dump version: $CLIENT_MAJOR"
+
+          if [ "$CLIENT_MAJOR" -lt "$SERVER_MAJOR" ]; then
+            echo "Installing postgresql-client-${SERVER_MAJOR} from PGDG repository..."
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -qq "postgresql-client-${SERVER_MAJOR}"
+            PG_DUMP_BIN="/usr/lib/postgresql/${SERVER_MAJOR}/bin/pg_dump"
+          else
+            PG_DUMP_BIN="$(command -v pg_dump)"
+          fi
+
+          "$PG_DUMP_BIN" --version
+          age --version
+          echo "PG_DUMP_BIN=$PG_DUMP_BIN" >> "$GITHUB_ENV"
+
+      - name: Stream pg_dump -> gzip -> age Encryption
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          BACKUP_DATE=$(date -u +%Y-%m-%d)
+          TIMESTAMP=$(date -u +"%Y-%m-%d_%H%M%S_UTC")
+          mkdir -p backups
+          OUT_FILE="backups/codex_db_${TIMESTAMP}.sql.gz.age"
+
+          # Stream directly to compressed & encrypted file so plaintext SQL never hits disk
+          "$PG_DUMP_BIN" "$SUPABASE_DB_URL" \
+            --schema=public \
+            --format=plain \
+            --no-owner \
+            --no-privileges \
+            --clean \
+            --if-exists \
+            | gzip -9 \
+            | age -r "$BACKUP_AGE_PUBLIC_KEY" -o "$OUT_FILE"
+
+          test -s "$OUT_FILE"
+          FILE_SIZE=$(wc -c < "$OUT_FILE")
+          if [ "$FILE_SIZE" -lt 256 ]; then
+            echo "::error::Encrypted backup file is unexpectedly small (${FILE_SIZE} bytes)."
+            exit 1
+          fi
+
+          if ! head -n 1 "$OUT_FILE" | grep -q "^age-encryption.org/v1"; then
+            echo "::error::Generated backup does not have a valid age encryption header."
+            exit 1
+          fi
+
+          echo "Encrypted backup created: $OUT_FILE (${FILE_SIZE} bytes)"
+          echo "BACKUP_DATE=$BACKUP_DATE" >> "$GITHUB_ENV"
+          echo "BACKUP_FILE=$OUT_FILE" >> "$GITHUB_ENV"
+
+      - name: Upload Encrypted Backup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-db-backup-${{ env.BACKUP_DATE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          if-no-files-found: error
