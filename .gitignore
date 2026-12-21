@@ -2,3 +2,12 @@ __pycache__/
 *.pyc
 .env
 .env.local
+.DS_Store
+
+# Local-only scratch notes and logs (kept locally, not tracked on GitHub)
+Krystal-Coded.md
+PROJECT_CONTEXT.md
+api base url.md
+details.md
+github-and-codeforces.md
+log.md

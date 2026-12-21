@@ -1,7 +1,7 @@
 # ⚔️ CODEX Activity Tracker: Leaderboard & Arena Architecture
 
 > **Notice:** The comprehensive, production-grade technical specification and architecture manual is maintained in:  
-> 🔗 **[`ARENA_AND_LEADERBOARD_README.md`](../ARENA_AND_LEADERBOARD_README.md)**
+> 🔗 **[`ARENA_AND_LEADERBOARD_README.md`](./ARENA_AND_LEADERBOARD_README.md)**
 
 ---
 
@@ -82,4 +82,4 @@ Stores rolling 365-day aggregated daily contributions for the entire community. 
 
 *   **Schedule:** Runs twice daily at `00:00` and `12:00` UTC via GitHub Actions cron, plus `workflow_dispatch`.
 *   **Environment Secrets:** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `LEADERBOARD_GH_PAT`.
-*   **Full Guide:** See [`ARENA_AND_LEADERBOARD_README.md`](../ARENA_AND_LEADERBOARD_README.md) for full execution traces and local setup instructions.
+*   **Full Guide:** See [`ARENA_AND_LEADERBOARD_README.md`](./ARENA_AND_LEADERBOARD_README.md) for full execution traces and local setup instructions.

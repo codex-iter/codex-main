@@ -10,7 +10,7 @@ The CODEX platform features a real-time, automated competitive coding and open-s
 - **The Leaderboard (The Code Colosseum):** Lifetime standings, 1,200 bounded developer score, contest ratings, and global consistency tracking.
 - **The Arena:** Dynamic monthly combat league with daily growth deltas, division clashes (DSA vs DEV), anti-spam backfill detection, transparent per-platform breakdowns (LC, CF, CC, GFG), and real-time Threat Radar.
 
-👉 **[Read the Comprehensive Leaderboard & Arena Architecture Manual (ARENA_AND_LEADERBOARD_README.md)](./ARENA_AND_LEADERBOARD_README.md)** for the complete breakdown of the tech stack, web scrapers, mathematical scoring formulas, Supabase schemas, and GitHub Actions CI/CD pipeline.
+👉 **[Read the Comprehensive Leaderboard & Arena Architecture Manual (ARENA_AND_LEADERBOARD_README.md)](./docs/ARENA_AND_LEADERBOARD_README.md)** for the complete breakdown of the tech stack, web scrapers, mathematical scoring formulas, Supabase schemas, and GitHub Actions CI/CD pipeline.
 
 ---
 
