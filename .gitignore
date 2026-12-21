@@ -2,3 +2,15 @@ __pycache__/
 *.pyc
 .env
 .env.local
+.DS_Store
+
+# Local-only documentation, logs, and scratch notes (kept locally, not tracked on GitHub)
+ARENA_AND_LEADERBOARD_README.md
+Krystal-Coded.md
+PROJECT_CONTEXT.md
+api base url.md
+details.md
+github-and-codeforces.md
+log.md
+docs/ARCHITECTURE_LEADERBOARD_ARENA.md
+docs/DATABASE_BACKUP.md
