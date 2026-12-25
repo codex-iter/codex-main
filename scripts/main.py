@@ -16,7 +16,7 @@ from fetchers import (
     fetch_hackerrank,
     fetch_tuf,
 )
-from fetchers.utils import REQUEST_TIMEOUT
+from fetchers.utils import REQUEST_TIMEOUT, _safe_int
 
 # ---------------------------------------------------------------------------
 # Logging Configuration
@@ -143,7 +143,7 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     async def _noop() -> dict: return {}
 
     gh_data, cf_data, lc_data, cc_data, gfg_data, hr_data, tuf_data = await asyncio.gather(
-        fetch_github(session, gh_handle) if gh_handle else _noop(),
+        fetch_github(session, gh_handle, reference_date=today) if gh_handle else _noop(),
         fetch_codeforces(session, cf_handle) if cf_handle else _noop(),
         fetch_leetcode(session, lc_handle) if lc_handle else _noop(),
         fetch_codechef(session, cc_handle) if cc_handle else _noop(),
@@ -183,19 +183,26 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             return {"_skip_sync": True}
 
     if gh_handle and gh_data:
-        gh_commits = gh_data.get("github_contributions", 0)
+        gh_commits = _safe_int(gh_data.get("_gh_curr_year_commits", gh_data.get("github_contributions", 0)))
         gh_repos = gh_data.get("github_repos", 0)
         gh_prs = gh_data.get("github_prs", 0)
         gh_issues = gh_data.get("github_issues", 0)
 
-        # Commits & Repos from GraphQL (decoupled so rolling commit dips do not freeze repo count)
-        gql_ok = gh_data.get("_gql_ok", gh_data.get("_fetch_ok"))
-        if yesterday_snap and (not gql_ok or gh_commits < yesterday_snap.get("raw_github_commits", 0)):
-            snapshot["github_contributions"] = yesterday_snap.get("raw_github_commits", 0)
+        # Commits & Repos from GraphQL (decoupled so commit dips do not freeze repo count).
+        # Only preserve yesterday's raw_github_commits on real GraphQL failure (_gql_ok=False).
+        # When GraphQL succeeds, let raw_github_commits track the live baseline so older
+        # commits rolling off or switching to calendar-year totals never freeze future commits.
+        gql_ok = bool(gh_data.get("_gql_ok", gh_data.get("_fetch_ok")))
+        if yesterday_snap and not gql_ok:
+            snapshot["github_contributions"] = (
+                yesterday_snap.get("raw_github_commits")
+                or yesterday_snap.get("github_contributions")
+                or 0
+            )
         else:
             snapshot["github_contributions"] = gh_commits
 
-        if yesterday_snap and (not gql_ok or gh_repos < yesterday_snap.get("github_repos", 0)):
+        if yesterday_snap and not gql_ok:
             snapshot["github_repos"] = yesterday_snap.get("github_repos", 0)
         else:
             snapshot["github_repos"] = gh_repos
@@ -436,9 +443,10 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
     snapshot["topic_stats"] = new_topic_stats
     snapshot["badges_detail"] = new_badges_detail
 
-    # Anti-spam commit delta calculation
+    # Anti-spam commit delta calculation (calendar-year aware to avoid 365-day roll-off loss)
     today_raw = snapshot.get("github_contributions", 0)
-    
+    gh_gql_ok = bool(gh_handle and gh_data and gh_data.get("_gql_ok", gh_data.get("_fetch_ok")))
+
     if yesterday_snap:
         # Fallback for migration: if raw_github_commits is 0, use old github_contributions
         yesterday_raw = yesterday_snap.get("raw_github_commits") or yesterday_snap.get("github_contributions", 0)
@@ -448,7 +456,33 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
         yesterday_raw = today_raw
         yesterday_valid = today_raw
 
-    daily_commits = max(0, today_raw - yesterday_raw)
+    daily_commits = 0
+    if not yesterday_snap:
+        daily_commits = 0
+    elif not gh_handle:
+        daily_commits = 0
+    elif not gh_gql_ok:
+        # Preserve prior valid count when GitHub GraphQL failed
+        daily_commits = 0
+    else:
+        last_year = None
+        if yesterday_snap.get("snapshot_date"):
+            try:
+                last_year = datetime.strptime(yesterday_snap["snapshot_date"], "%Y-%m-%d").year
+            except Exception:
+                last_year = None
+
+        gh_prev_year = gh_data.get("_gh_prev_year_commits")
+        if last_year is not None and gh_prev_year is not None and today_date.year == last_year + 1:
+            # New Year rollover: include late commits pushed on Dec 31 after yesterday's sync
+            late_prev_year = max(0, _safe_int(gh_prev_year) - yesterday_raw)
+            daily_commits = late_prev_year + max(0, today_raw)
+        elif last_year is not None and today_date.year > last_year + 1:
+            # Missed more than a full calendar year between snapshots
+            daily_commits = max(0, today_raw)
+        else:
+            daily_commits = max(0, today_raw - yesterday_raw)
+
     capped_daily_commits = min(15, daily_commits)
 
     snapshot["raw_github_commits"] = today_raw
@@ -506,6 +540,10 @@ async def sync_member_async(supabase_client, session: aiohttp.ClientSession, mem
             snapshot["active_days"] = prev_active_days
     else:
         snapshot["active_days"] = 1 if current_total > 0 else 0
+
+    # Invariant: cumulative active_days can never be less than longest streak (heals legacy rows)
+    if snapshot["active_days"] < snapshot["max_streak"]:
+        snapshot["active_days"] = snapshot["max_streak"]
 
     scores = calculate_score(snapshot)
     snapshot["total_score"] = scores["total_score"]
