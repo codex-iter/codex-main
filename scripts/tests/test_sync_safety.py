@@ -379,7 +379,8 @@ class SnapshotSafetyTests(unittest.IsolatedAsyncioTestCase):
              patch.object(db, "get_recent_snapshots", return_value=[previous]):
             res = await main.sync_member_async(object(), object(), member, "2026-12-14")
 
-        self.assertEqual(res["raw_github_commits"], 500)
+        self.assertEqual(res["raw_github_commits"], 495)
+        self.assertEqual(res["valid_github_commits"], 500)
         self.assertEqual(res["github_repos"], 15)
 
     async def test_streak_does_not_reset_against_auto_seeded_baseline(self):
@@ -695,3 +696,211 @@ class SnapshotSafetyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res3["tuf_easy"], 50)
         self.assertEqual(res3["tuf_medium"], 75)
         self.assertEqual(res3["tuf_hard"], 25)
+
+    async def test_unclamped_github_baseline_unfreezes_commits_after_rolling_drop(self):
+        # Exact Shubham Parida scenario: old rolling baseline was 264, live drops to 249,
+        # then member pushes +4 on Dec 23 (253) and +7 on Dec 24 (260).
+        day0 = {
+            "snapshot_date": "2026-12-22",
+            "raw_github_commits": 264,
+            "valid_github_commits": 264,
+            "github_contributions": 264,
+            "github_repos": 48,
+            "github_prs": 16,
+            "current_streak": 0,
+            "max_streak": 1,
+            "active_days": 5,
+        }
+        member = {"id": "m-shubham", "full_name": "Shubham Parida", "github_handle": "shubham-parida01"}
+
+        gh_dec23_drop = {
+            "github_contributions": 249,
+            "_gh_year": 2026,
+            "_gh_curr_year_commits": 249,
+            "_gh_prev_year_commits": 985,
+            "github_repos": 48,
+            "github_prs": 16,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_dec23_drop)), \
+             patch.object(db, "get_recent_snapshots", return_value=[day0]):
+            res1 = await main.sync_member_async(object(), object(), member, "2026-12-23")
+
+        # Baseline resets to 249 when GraphQL succeeds, while monotonic valid stays at 264
+        self.assertEqual(res1["raw_github_commits"], 249)
+        self.assertEqual(res1["valid_github_commits"], 264)
+
+        gh_dec24 = {
+            "github_contributions": 253,
+            "_gh_year": 2026,
+            "_gh_curr_year_commits": 253,
+            "_gh_prev_year_commits": 985,
+            "github_repos": 48,
+            "github_prs": 16,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_dec24)), \
+             patch.object(db, "get_recent_snapshots", return_value=[res1, day0]):
+            res2 = await main.sync_member_async(object(), object(), member, "2026-12-24")
+
+        # +4 new commits are credited immediately even though 253 < 264!
+        self.assertEqual(res2["raw_github_commits"], 253)
+        self.assertEqual(res2["valid_github_commits"], 268)
+        self.assertEqual(res2["current_streak"], 1)
+        self.assertEqual(res2["active_days"], 6)
+
+        gh_dec25 = {
+            "github_contributions": 260,
+            "_gh_year": 2026,
+            "_gh_curr_year_commits": 260,
+            "_gh_prev_year_commits": 985,
+            "github_repos": 48,
+            "github_prs": 16,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_dec25)), \
+             patch.object(db, "get_recent_snapshots", return_value=[res2, res1]):
+            res3 = await main.sync_member_async(object(), object(), member, "2026-12-25")
+
+        self.assertEqual(res3["raw_github_commits"], 260)
+        self.assertEqual(res3["valid_github_commits"], 275)
+        self.assertEqual(res3["current_streak"], 2)
+        self.assertEqual(res3["active_days"], 7)
+
+    async def test_github_new_year_rollover_captures_late_dec31_and_jan1_commits(self):
+        dec31 = {
+            "snapshot_date": "2026-12-31",
+            "raw_github_commits": 260,
+            "valid_github_commits": 275,
+            "github_contributions": 260,
+            "github_repos": 48,
+            "current_streak": 3,
+            "max_streak": 5,
+            "active_days": 10,
+        }
+        member = {"id": "m-ny", "full_name": "NY Coder", "github_handle": "nycoder"}
+        # On Jan 1, 2027: 2 late commits landed on Dec 31 (2026 total 260->262) + 3 new commits on Jan 1 (2027 total 3)
+        gh_jan1 = {
+            "github_contributions": 3,
+            "_gh_year": 2027,
+            "_gh_curr_year_commits": 3,
+            "_gh_prev_year_commits": 262,
+            "github_repos": 48,
+            "github_prs": 0,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_jan1)), \
+             patch.object(db, "get_recent_snapshots", return_value=[dec31]):
+            res = await main.sync_member_async(object(), object(), member, "2027-01-01")
+
+        self.assertEqual(res["raw_github_commits"], 3)
+        self.assertEqual(res["valid_github_commits"], 280)
+        self.assertEqual(res["active_days"], 11)
+
+        # Real GraphQL failure on New Year's Day preserves previous baseline with 0 delta
+        gh_fail = {
+            "github_contributions": 0,
+            "_gh_year": 2027,
+            "_gh_curr_year_commits": 0,
+            "_gh_prev_year_commits": 0,
+            "_gql_ok": False, "_prs_ok": False, "_issues_ok": False, "_fetch_ok": False,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_fail)), \
+             patch.object(db, "get_recent_snapshots", return_value=[dec31]):
+            res_fail = await main.sync_member_async(object(), object(), member, "2027-01-01")
+
+        self.assertEqual(res_fail["raw_github_commits"], 260)
+        self.assertEqual(res_fail["valid_github_commits"], 275)
+        self.assertEqual(res_fail["active_days"], 10)
+
+    async def test_fetch_github_parses_calendar_year_fields_safely(self):
+        from unittest.mock import MagicMock
+        import fetchers.github as gh_mod
+
+        gql_resp = {
+            "data": {
+                "user": {
+                    "repositories": {"totalCount": 12},
+                    "currYear": {"contributionCalendar": {"totalContributions": 258}},
+                    "prevYear": {"contributionCalendar": {"totalContributions": 985}},
+                }
+            }
+        }
+        with patch.object(gh_mod, "safe_fetch", new=AsyncMock(side_effect=[gql_resp, {"total_count": 4}, {"total_count": 1}])):
+            res = await gh_mod.fetch_github(MagicMock(), "shubham-parida01", reference_date="2026-12-25")
+
+        self.assertTrue(res["_gql_ok"])
+        self.assertEqual(res["github_contributions"], 258)
+        self.assertEqual(res["_gh_curr_year_commits"], 258)
+        self.assertEqual(res["_gh_prev_year_commits"], 985)
+        self.assertEqual(res["_gh_year"], 2026)
+        self.assertEqual(res["github_repos"], 12)
+        self.assertEqual(res["github_prs"], 4)
+        self.assertEqual(res["github_issues"], 1)
+
+    async def test_github_repos_tracks_live_deletion_when_gql_ok_and_preserves_on_failure(self):
+        previous = {
+            "snapshot_date": "2026-12-24",
+            "raw_github_commits": 260,
+            "valid_github_commits": 260,
+            "github_contributions": 260,
+            "github_repos": 51,
+            "github_prs": 16,
+            "github_issues": 0,
+        }
+        member = {"id": "m-repos", "full_name": "Repo Owner", "github_handle": "owner"}
+        gh_deleted = {
+            "github_contributions": 260,
+            "_gh_year": 2026,
+            "_gh_curr_year_commits": 260,
+            "_gh_prev_year_commits": 900,
+            "github_repos": 47,
+            "github_prs": 16,
+            "github_issues": 0,
+            "_gql_ok": True, "_prs_ok": True, "_issues_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_deleted)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-25")
+
+        self.assertEqual(res["github_repos"], 47)
+
+        gh_outage = {
+            "github_contributions": 0,
+            "github_repos": 0,
+            "github_prs": 0,
+            "github_issues": 0,
+            "_gql_ok": False, "_prs_ok": False, "_issues_ok": False, "_fetch_ok": False,
+        }
+        with patch.object(main, "fetch_github", new=AsyncMock(return_value=gh_outage)), \
+             patch.object(db, "get_recent_snapshots", return_value=[previous]):
+            res_fail = await main.sync_member_async(object(), object(), member, "2026-12-25")
+
+        self.assertEqual(res_fail["github_repos"], 51)
+
+    async def test_active_days_heals_legacy_rows_below_max_streak(self):
+        legacy = {
+            "snapshot_date": "2026-12-24",
+            "leetcode_total": 124,
+            "current_streak": 0,
+            "max_streak": 18,
+            "active_days": 14,
+        }
+        member = {"id": "m-puja", "full_name": "Puja Sharma", "leetcode_handle": "pujashar"}
+        lc_same = {
+            "leetcode_total": 124,
+            "leetcode_easy": 90,
+            "leetcode_medium": 34,
+            "leetcode_hard": 0,
+            "_summary_ok": True, "_contest_ok": True, "_badges_ok": True, "_fetch_ok": True,
+        }
+        with patch.object(main, "fetch_leetcode", new=AsyncMock(return_value=lc_same)), \
+             patch.object(db, "get_recent_snapshots", return_value=[legacy]):
+            res = await main.sync_member_async(object(), object(), member, "2026-12-25")
+
+        self.assertEqual(res["max_streak"], 18)
+        self.assertEqual(res["active_days"], 18)
